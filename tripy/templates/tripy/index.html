@@ -7,7 +7,13 @@
     <h1>Поездки</h1>
     <p>Планы, маршруты и воспоминания</p>
   </div>
-  <a class="button primary" href="{% url 'trip_add' %}">{% icon "plus" %} Новая поездка</a>
+  <div class="trip-heading-actions">
+    <a class="button primary" href="{% url 'trip_add' %}">{% icon "plus" %} Новая поездка</a>
+    <form method="post" action="{% url 'backup_download' %}">
+      {% csrf_token %}
+      <button class="button" type="submit">{% icon "download" %} Скачать резервную копию</button>
+    </form>
+  </div>
 </header>
 
 <form class="filter-bar" method="get" data-filter-form aria-label="Фильтры поездок">

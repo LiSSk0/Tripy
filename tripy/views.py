@@ -14,8 +14,9 @@ from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from .backups import BackupDownload, BackupError
 from .forms import (
     MAX_PHOTOS, ExpenseForm, PlaceForm, StepForm, TripForm, file_asset, place_label, sorted_countries,
 )
@@ -82,6 +83,15 @@ def index(request):
     return render(request, "tripy/index.html", {
         "trips": trips, "years": years, "year": year, "sort": sort, "sorts": SORTS, "query": query, "nav": "trips",
     })
+
+
+@require_POST
+def download_backup(request):
+    try:
+        return BackupDownload()
+    except (BackupError, OSError):
+        messages.error(request, "Не удалось подготовить резервную копию. Попробуйте ещё раз.")
+        return redirect("index")
 
 
 @require_http_methods(["GET", "POST"])

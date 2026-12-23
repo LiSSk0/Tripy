@@ -1,14 +1,57 @@
+import sqlite3
+from contextlib import closing
 from datetime import date, timedelta
+from functools import partial
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from PIL import Image
 
 from .models import Asset, Country, Expense, Place, Step, Trip
 
+
+class BackupTests(TransactionTestCase):
+    def test_download_copies_trip_and_attachments_and_cleans_up_temporary_file(self):
+        country = Country.objects.create(code="RU", name="Россия", name_en="Russia")
+        place = Place.objects.create(country=country, name="Казань", name_key="казань")
+        trip = Trip.objects.create(title="Выходные")
+        step = Step.objects.create(
+            trip=trip, position=1, destination=place, origin=place, transport=Step.Transport.TRAIN,
+        )
+        attachments = [("photo", b"test-photo"), ("ticket", b"test-ticket")]
+        Asset.objects.bulk_create([
+            Asset(step=step, kind=kind, filename=kind, payload=payload) for kind, payload in attachments
+        ])
+
+        client = Client(enforce_csrf_checks=True)
+        url = reverse("backup_download")
+        self.assertEqual(client.get(url).status_code, 405)
+        self.assertEqual(client.post(url).status_code, 403)
+        self.assertContains(client.get(reverse("index")), "Скачать резервную копию")
+        with TemporaryDirectory() as folder:
+            snapshots = Path(folder) / "snapshots"
+            snapshots.mkdir()
+            with patch("tripy.backups.TemporaryDirectory", partial(TemporaryDirectory, dir=snapshots)):
+                response = client.post(url, {"csrfmiddlewaretoken": client.cookies["csrftoken"].value})
+            copy = Path(folder) / "download.sqlite3"
+            with closing(response), copy.open("wb") as file:
+                self.assertEqual(response.status_code, 200)
+                self.assertRegex(response["Content-Disposition"], r'^attachment; filename="tripy_.*\.sqlite3"$')
+                self.assertEqual(response["Cache-Control"], "private, no-store")
+                self.assertEqual(len(list(snapshots.iterdir())), 1)
+                for chunk in response.streaming_content:
+                    file.write(chunk)
+            self.assertFalse(list(snapshots.iterdir()))
+            with closing(sqlite3.connect(copy)) as database:
+                self.assertEqual(database.execute("PRAGMA quick_check").fetchone()[0], "ok")
+                self.assertEqual(database.execute("SELECT title FROM tripy_trip").fetchone()[0], trip.title)
+                self.assertEqual(database.execute("SELECT kind, payload FROM tripy_asset ORDER BY id").fetchall(), attachments)
 
 class DirectoryTests(TestCase):
     def test_starter_search_finds_common_places_in_russian_and_original_names(self):

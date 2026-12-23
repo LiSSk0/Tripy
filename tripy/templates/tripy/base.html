@@ -28,7 +28,11 @@
   <main id="main" class="shell page {% block page_class %}{% endblock %}">
     {% if messages %}
       <div class="messages" role="status">
-        {% for message in messages %}<p>{% icon "check" %}{{ message }}</p>{% endfor %}
+        {% for message in messages %}
+          <p{% if message.level_tag == "error" %} class="message-error"{% endif %}>
+            {% if message.level_tag == "error" %}{% icon "close" %}{% else %}{% icon "check" %}{% endif %}{{ message }}
+          </p>
+        {% endfor %}
       </div>
     {% endif %}
     {% block content %}{% endblock %}

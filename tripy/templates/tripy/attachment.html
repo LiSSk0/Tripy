@@ -1,0 +1,5 @@
+{% load tripy_ui %}
+<div class="attachment">
+  <a href="{% url 'asset' attachment.pk %}">{% icon "paperclip" %}<span>{{ attachment.filename }}</span>{% icon "download" "download-icon" %}</a>
+  <a class="icon-button" href="{% url 'asset_delete' trip.pk attachment.pk %}" aria-label="Удалить файл {{ attachment.filename }}" title="Удалить файл">{% icon "trash" %}</a>
+</div>

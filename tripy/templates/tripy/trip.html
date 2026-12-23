@@ -1,0 +1,115 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}{{ trip.title }} · Tripy{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'index' %}">{% icon "arrow-left" %} К поездкам</a>
+<header class="page-heading heading-action">
+  <div>
+    <h1>{{ trip.title }}</h1>
+    <p class="date-line">{% icon "calendar" %} {{ trip.start|date_span:trip.end }}</p>
+  </div>
+  <a class="button" href="{% url 'trip_edit' trip.pk %}">{% icon "edit" %} Редактировать</a>
+</header>
+
+{% if trip.cover_id %}
+  <div class="detail-cover">
+    <img src="{% url 'asset' trip.cover_id %}" alt="Фотография поездки «{{ trip.title }}»">
+    {% if trip.own_cover %}<a class="button compact cover-action" href="{% url 'asset_delete' trip.pk trip.own_cover %}">Удалить обложку</a>{% endif %}
+  </div>
+{% endif %}
+
+{% if trip.description %}<p class="trip-description">{{ trip.description|linebreaksbr }}</p>{% endif %}
+
+<div class="detail-grid">
+  <aside class="budget" id="budget">
+    <div class="section-title">
+      <h2>Бюджет</h2>
+    </div>
+    <div class="panel budget-panel">
+      <table class="budget-table" aria-label="Расходы поездки">
+        <thead><tr><th scope="col">Трата</th><th scope="col">Стоимость</th></tr></thead>
+        <tbody>
+          {% for expense in expenses %}
+            <tr><td><a href="{% url 'expense_edit' trip.pk expense.pk %}">{{ expense.title }}</a></td><td>{{ expense.kopecks|rubles }}</td></tr>
+          {% empty %}
+            <tr><td colspan="2" class="muted">Трат пока нет</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row">Итого</th><td>{{ total|rubles }}</td></tr></tfoot>
+      </table>
+      <a class="button budget-add" href="{% url 'expense_add' trip.pk %}">{% icon "plus" %} Добавить трату</a>
+    </div>
+  </aside>
+
+  <section class="route" id="route">
+    <div class="section-title">
+      <h2>План поездки</h2>
+    </div>
+    {% if steps %}
+      <ol class="timeline">
+        {% for step in steps %}
+          <li class="timeline-step" id="step-{{ step.pk }}">
+            {% if step.transport %}
+              <div class="timeline-row">
+                <span class="timeline-marker transfer-marker">{% icon step.transport %}</span>
+                <div class="transfer-card">
+                  <div class="split-row">
+                    <div class="transfer-data">
+                      <p class="transfer-meta">{{ step.get_transport_display }}{% if step.departure %} · {{ step.departure|date_span }}{% endif %}</p>
+                      <h3>{{ step.origin.name }} <span class="route-arrow">{% icon "arrow-right" %}</span> {{ step.destination.name }}</h3>
+                    </div>
+                    {% if not step.has_visit %}
+                      <a class="icon-button" href="{% url 'step_edit' trip.pk step.pk %}" aria-label="Редактировать переезд" title="Редактировать переезд">{% icon "edit" %}</a>
+                    {% endif %}
+                  </div>
+                  {% if step.ticket %}{% include "tripy/attachment.html" with attachment=step.ticket %}{% endif %}
+                </div>
+              </div>
+            {% endif %}
+            {% if step.has_visit %}
+              <div class="timeline-row">
+                <span class="timeline-marker stop-marker">{% icon "map-pin" %}</span>
+                <article class="panel stop-card">
+                  <div class="split-row">
+                    <div>
+                      <p class="stop-country">{{ step.destination.country.name }}{% if step.destination.region %} · {{ step.destination.region }}{% endif %}</p>
+                      <h3>{{ step.destination.name }}</h3>
+                    </div>
+                    <a class="icon-button" href="{% url 'step_edit' trip.pk step.pk %}" aria-label="Редактировать остановку {{ step.destination.name }}" title="Редактировать остановку">{% icon "edit" %}</a>
+                  </div>
+                  {% if step.arrival %}<p class="date-line stop-date">{% icon "calendar" %} {{ step.arrival|date_span:step.leaving }}</p>{% endif %}
+                  {% if step.note %}<p class="stop-note">{{ step.note|linebreaksbr }}</p>{% endif %}
+                  {% if step.photos %}
+                    <div class="stop-photos">
+                      {% for photo in step.photos %}
+                        <div class="stop-photo">
+                          <a href="{% url 'asset' photo.pk %}" target="_blank" rel="noopener">
+                            <img src="{% url 'asset' photo.pk %}" alt="{{ photo.filename }}" loading="lazy">
+                          </a>
+                          <a class="icon-button photo-remove" href="{% url 'asset_delete' trip.pk photo.pk %}" title="Удалить фото" aria-label="Удалить фото {{ photo.filename }}">{% icon "trash" %}</a>
+                        </div>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+                  {% for attachment in step.documents %}{% include "tripy/attachment.html" %}{% endfor %}
+                </article>
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <div class="empty-panel route-empty">
+        <span class="welcome-icon">{% icon "map-pin" %}</span>
+        <p>Добавьте первую остановку. К ней можно привязать переезд с билетом.</p>
+      </div>
+    {% endif %}
+    <div class="route-actions">
+      <a class="button primary" href="{% url 'step_add' trip.pk %}">{% icon "plus" %} Добавить город</a>
+      <a class="button" href="{% url 'transfer_add' trip.pk %}">{% icon "arrow-right" %} Только переезд</a>
+    </div>
+  </section>
+</div>
+
+<div class="trip-danger"><a class="text-link danger-link" href="{% url 'trip_delete' trip.pk %}">Удалить поездку</a></div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}Удаление · Tripy{% endblock %}
+{% block page_class %}narrow-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'trip' trip.pk %}">{% icon "arrow-left" %} К поездке</a>
+<header class="page-heading">
+  <h1>Подтвердите удаление</h1>
+</header>
+<form class="panel edit-form" method="post">
+  {% csrf_token %}
+  <p>Удалить {{ item }}?</p>
+  <div class="form-actions">
+    <button class="button danger-button" type="submit">{% icon "trash" %} Удалить</button>
+    <a class="button subtle" href="{% url 'trip' trip.pk %}">Отмена</a>
+  </div>
+</form>
+{% endblock %}

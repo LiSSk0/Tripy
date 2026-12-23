@@ -1,0 +1,51 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}Статистика · Tripy{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>Статистика</h1>
+  <p>География и история ваших поездок</p>
+</header>
+
+<div class="metric-grid">
+  <div class="panel metric">{% icon "luggage" %}<strong>{{ trip_count }}</strong><span>Всего поездок</span></div>
+  <div class="panel metric">{% icon "globe" %}<strong>{{ countries|length }}</strong><span>Посещённые страны</span></div>
+  <div class="panel metric">{% icon "map-pin" %}<strong>{{ cities|length }}</strong><span>Посещённые места</span></div>
+  <div class="panel metric">{% icon "compass" %}<strong>{{ visit_count }}</strong><span>Посещения стран</span></div>
+</div>
+<p class="stats-help">Посещение засчитывается, когда наступает дата остановки, переезда или самой поездки. Каждая страна считается один раз за поездку.</p>
+
+<div class="statistics-grid">
+  <section class="panel statistics-panel">
+    <h2>Поездки по годам</h2>
+    {% if years %}
+      <ul class="bars">
+        {% for item in years %}
+          <li><span>{{ item.year }}</span><meter min="0" max="100" value="{{ item.percent }}" aria-label="Поездки за {{ item.year }} год"></meter><strong>{{ item.count }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="muted">График появится, когда у поездок будут даты.</p>{% endif %}
+  </section>
+  <section class="panel statistics-panel">
+    <h2>Посещённые страны</h2>
+    {% if countries %}
+      <ul class="stat-list">
+        {% for country in countries %}<li><span>{{ country.destination__country__name }}</span><strong>{{ country.count }}</strong></li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">Пока нет посещений.</p>{% endif %}
+  </section>
+  <section class="panel statistics-panel places-statistics">
+    <div class="split-row">
+      <h2>Посещённые места</h2>
+      {% if cities %}<span class="count">Остановок: {{ stop_count }}</span>{% endif %}
+    </div>
+    {% if cities %}
+      <ul class="stat-list city-list">
+        {% for city in cities %}
+          <li><div><span>{{ city.destination__name }}</span><small>{{ city.destination__country__name }}{% if city.destination__region %} · {{ city.destination__region }}{% endif %}</small></div><strong>{{ city.count }}</strong></li>
+        {% endfor %}
+      </ul>
+    {% else %}<p class="muted">Здесь будут города и другие остановки из ваших маршрутов.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

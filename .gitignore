@@ -1,0 +1,9 @@
+.idea/
+.venv/
+__pycache__/
+.ruff_cache/
+data/
+backups/
+*.sqlite3
+*.sqlite3-*
+.env

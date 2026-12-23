@@ -1,0 +1,22 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}Добавить место · Tripy{% endblock %}
+{% block page_class %}narrow-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'directory' %}">{% icon "arrow-left" %} К справочнику</a>
+<header class="page-heading">
+  <h1>Добавить место</h1>
+  <p>Оно сразу появится в поиске при составлении маршрута.</p>
+</header>
+<form class="panel edit-form" method="post">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "tripy/field.html" with field=form.country %}
+  {% include "tripy/field.html" with field=form.name %}
+  {% include "tripy/field.html" with field=form.region %}
+  <div class="form-actions">
+    <button class="button primary" type="submit">{% icon "check" %} Сохранить</button>
+    <a class="button subtle" href="{% url 'directory' %}">Отмена</a>
+  </div>
+</form>
+{% endblock %}

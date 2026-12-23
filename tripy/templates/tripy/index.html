@@ -1,0 +1,78 @@
+{% extends "tripy/base.html" %}
+{% load static tripy_ui %}
+{% block title %}Поездки · Tripy{% endblock %}
+{% block content %}
+<header class="page-heading heading-action">
+  <div>
+    <h1>Поездки</h1>
+    <p>Планы, маршруты и воспоминания</p>
+  </div>
+  <a class="button primary" href="{% url 'trip_add' %}">{% icon "plus" %} Новая поездка</a>
+</header>
+
+<form class="filter-bar" method="get" data-filter-form aria-label="Фильтры поездок">
+  <div class="filter-group">
+    <label class="select-filter">
+      {% icon "sort" %}
+      <span class="sr-only">Сортировка</span>
+      <select name="sort">
+        {% for key, label in sorts.items %}<option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      {% icon "chevron-down" %}
+    </label>
+    <label class="select-filter">
+      {% icon "calendar" %}
+      <span class="sr-only">Год поездки</span>
+      <select name="year">
+        <option value="">Все годы</option>
+        {% for item in years %}<option value="{{ item }}" {% if year == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
+      </select>
+      {% icon "chevron-down" %}
+    </label>
+    <div class="trip-search">
+      <label class="sr-only" for="trip-query">Поиск по названию поездки</label>
+      <input type="search" id="trip-query" name="q" value="{{ query }}" placeholder="Название поездки" maxlength="150">
+      <button type="submit" aria-label="Найти поездку" title="Найти поездку">{% icon "search" %}</button>
+    </div>
+    <noscript><button class="button compact">Применить</button></noscript>
+  </div>
+  {% if trips %}<span class="count">Поездок: {{ trips|length }}</span>{% endif %}
+</form>
+
+{% if trips %}
+  <div class="trip-grid">
+    {% for trip in trips %}
+      <article class="trip-card">
+        <a href="{% url 'trip' trip.pk %}" class="trip-card-link">
+          {% if trip.cover_id %}
+            <img class="trip-image" src="{% url 'asset' trip.cover_id %}" alt="" loading="lazy">
+          {% else %}
+            <div class="trip-image trip-placeholder">{% icon "map" %}</div>
+          {% endif %}
+          <div class="trip-card-body">
+            <div>
+              <h2>{{ trip.title }}</h2>
+              <span class="date-line">{% icon "calendar" %} {{ trip.start|date_span:trip.end }}</span>
+            </div>
+            <span class="card-arrow">{% icon "arrow-up-right" %}</span>
+          </div>
+        </a>
+      </article>
+    {% endfor %}
+  </div>
+{% elif year or query %}
+  <div class="empty-panel">
+    <h2>Поездки не найдены</h2>
+    <a class="text-link" href="{% url 'index' %}">Показать все поездки {% icon "arrow-right" %}</a>
+  </div>
+{% else %}
+  <section class="welcome">
+    <div class="welcome-copy">
+      <span class="welcome-icon">{% icon "map-pin" %}</span>
+      <h2>Первая поездка<br class="welcome-break"> начинается здесь</h2>
+      <p>Создайте поездку, добавьте остановки и сохраните фотографии, билеты и расходы.</p>
+    </div>
+    <img src="{% static 'tripy/welcome.png' %}" alt="" width="1448" height="1086" fetchpriority="high">
+  </section>
+{% endif %}
+{% endblock %}

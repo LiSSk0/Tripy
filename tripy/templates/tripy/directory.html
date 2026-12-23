@@ -1,0 +1,63 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}Справочник · Tripy{% endblock %}
+{% block content %}
+<header class="page-heading heading-action">
+  <div>
+    <h1>Справочник</h1>
+    <p>Страны, города и другие места для ваших маршрутов</p>
+  </div>
+  <a class="button primary" href="{% url 'place_add' %}{% if country %}?country={{ country }}{% endif %}">{% icon "plus" %} Добавить место</a>
+</header>
+
+<form class="panel directory-form" method="get" aria-label="Поиск по справочнику">
+  <div class="field">
+    <label for="directory-query">Название места</label>
+    <div class="search-input">{% icon "search" %}<input type="search" id="directory-query" name="q" value="{{ query }}" placeholder="Например, Лондон" maxlength="150"></div>
+  </div>
+  <div class="field">
+    <label for="directory-country">Страна</label>
+    <select id="directory-country" name="country">
+      <option value="">Все страны</option>
+      {% for item in countries %}<option value="{{ item.code }}" {% if country == item.code %}selected{% endif %}>{{ item.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="button primary" type="submit">Найти</button>
+  <label class="checkbox-label"><input type="checkbox" name="custom" value="1" {% if custom %}checked{% endif %}> Только мои места</label>
+  {% if query or country or custom %}<a class="text-link clear-filter" href="{% url 'directory' %}">Сбросить</a>{% endif %}
+</form>
+
+{% if places %}
+  <div class="panel directory-results">
+    <table class="directory-table" aria-label="Населённые пункты">
+      <thead><tr><th scope="col">Место</th><th scope="col">Страна</th></tr></thead>
+      <tbody>
+      {% for place in places %}
+        <tr>
+          <td><strong>{{ place.name }}</strong>
+            {% if not place.geonames_id %}<span class="own-label">Моё место</span>{% endif %}
+            {% if place.local_name or place.region %}<span class="place-details">
+              {{ place.local_name }}{% if place.local_name and place.region %} · {% endif %}{{ place.region }}
+            </span>{% endif %}
+          </td>
+          <td>{{ place.country.name }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="empty-panel">
+    <h2>Места не найдены</h2>
+    <p>Уточните название или добавьте своё место.</p>
+  </div>
+{% endif %}
+{% if previous_url or next_url %}
+  <nav class="pagination" aria-label="Страницы справочника">
+    {% if previous_url %}<a class="button compact" href="?{{ previous_url }}">{% icon "arrow-left" %} Назад</a>{% endif %}
+    <span>Страница {{ page }}</span>
+    {% if next_url %}<a class="button compact" href="?{{ next_url }}">Вперёд {% icon "arrow-right" %}</a>{% endif %}
+  </nav>
+{% endif %}
+<p class="attribution">Данные справочника — <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
+{% endblock %}

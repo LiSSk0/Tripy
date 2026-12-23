@@ -1,0 +1,41 @@
+{% load static tripy_ui %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6f1">
+  <title>{% block title %}Tripy{% endblock %}</title>
+  <link rel="icon" href="{% static 'tripy/favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'tripy/app.css' %}">
+  <script defer src="{% static 'tripy/app.js' %}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержанию</a>
+  <header class="site-header">
+    <div class="shell site-header-inner">
+      <a class="brand" href="{% url 'index' %}">
+        <span class="brand-mark">{% icon "compass" %}</span>
+        <span>Tripy</span>
+      </a>
+      <nav class="tabs" aria-label="Разделы">
+        <a href="{% url 'index' %}" {% if nav == 'trips' %}aria-current="page"{% endif %}>{% icon "luggage" %}Поездки</a>
+        <a href="{% url 'directory' %}" {% if nav == 'directory' %}aria-current="page"{% endif %}>{% icon "map" %}Справочник</a>
+        <a href="{% url 'statistics' %}" {% if nav == 'statistics' %}aria-current="page"{% endif %}>{% icon "bars" %}Статистика</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="shell page {% block page_class %}{% endblock %}">
+    {% if messages %}
+      <div class="messages" role="status">
+        {% for message in messages %}<p>{% icon "check" %}{{ message }}</p>{% endfor %}
+      </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="shell site-footer">
+    <span>Tripy</span>
+    <span>Личный журнал поездок</span>
+  </footer>
+</body>
+</html>

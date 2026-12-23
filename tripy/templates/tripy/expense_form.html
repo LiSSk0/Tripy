@@ -1,0 +1,22 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}Трата · Tripy{% endblock %}
+{% block page_class %}narrow-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'trip' trip.pk %}#budget">{% icon "arrow-left" %} К бюджету</a>
+<header class="page-heading">
+  <h1>{% if editing %}Редактировать трату{% else %}Добавить трату{% endif %}</h1>
+  <p>{{ trip.title }}</p>
+</header>
+<form class="panel edit-form" method="post">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "tripy/field.html" with field=form.title %}
+  {% include "tripy/field.html" with field=form.amount %}
+  <div class="form-actions">
+    <button class="button primary" type="submit">{% icon "check" %} Сохранить</button>
+    <a class="button subtle" href="{% url 'trip' trip.pk %}#budget">Отмена</a>
+    {% if editing %}<a class="text-link danger-link push-right" href="{% url 'expense_delete' trip.pk form.instance.pk %}">Удалить</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

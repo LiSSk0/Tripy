@@ -12,7 +12,7 @@
   {% csrf_token %}
   {{ form.non_field_errors }}
   {% include "tripy/field.html" with field=form.snapshot field_icon="upload" %}
-  <p class="restore-note">Текущая база будет заменена. Перед заменой Tripy сохранит её копию в папке <code>backups</code>.</p>
+  <p class="restore-note">Текущие данные будут заменены.</p>
   <label class="checkbox-label">{{ form.confirmed }} {{ form.confirmed.label }}</label>
   {{ form.confirmed.errors }}
   <div class="form-actions">

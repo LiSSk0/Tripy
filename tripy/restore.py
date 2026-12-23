@@ -1,22 +1,23 @@
 import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import TemporaryDirectory
 from threading import Lock
 
-from django.conf import settings
 from django.db import DatabaseError, connection, connections
 from django.db.migrations.executor import MigrationExecutor
 from django.urls import reverse
 
-from .backups import BackupError, backup_filename, write_backup
+from .backups import BackupError
 
 write_lock = Lock()
 
 
 def serialize_writes(get_response):
     def middleware(request):
-        if request.method == "POST" and request.path_info != reverse("backup_download"):
+        if request.method == "POST" and request.path_info not in {
+            reverse("backup_download"), reverse("backup_prepare"),
+        }:
             with write_lock:
                 return get_response(request)
         return get_response(request)
@@ -86,19 +87,6 @@ def prepare_snapshot(path):
             MigrationExecutor(staged).migrate(targets)
 
 
-def save_recovery_copy():
-    directory = settings.BACKUP_DIR
-    directory.mkdir(parents=True, exist_ok=True)
-    prefix = f"before_restore_{Path(backup_filename()).stem}_"
-    with NamedTemporaryFile(dir=directory, prefix=prefix, suffix=".part", delete=False) as file:
-        temporary = Path(file.name)
-    try:
-        write_backup(temporary)
-        return temporary.replace(temporary.with_suffix(".sqlite3"))
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
 def restore_backup(upload):
     try:
         with TemporaryDirectory(prefix="tripy-restore-") as directory:
@@ -107,9 +95,7 @@ def restore_backup(upload):
                 for chunk in upload.chunks():
                     file.write(chunk)
             prepare_snapshot(path)
-            recovery = save_recovery_copy()
             with open_snapshot(path) as source:
                 source.backup(connection.connection, pages=512)
-            return recovery
     except (DatabaseError, OSError, sqlite3.Error) as error:
         raise BackupError("Не удалось восстановить базу. Проверьте свободное место и попробуйте ещё раз.") from error

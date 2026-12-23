@@ -1,5 +1,54 @@
 "use strict";
 
+for (const form of document.querySelectorAll("[data-backup-prepare]")) {
+  const button = form.querySelector('button[type="submit"]');
+  const status = document.querySelector("[data-backup-status]");
+
+  function report(message, failed = false) {
+    status.hidden = false;
+    status.textContent = message;
+    status.toggleAttribute("data-failed", failed);
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    report("Готовим резервную копию…");
+    try {
+      const request = await fetch(form.dataset.backupPrepare, { method: "POST", body: new FormData(form) });
+      if (!request.ok && request.status !== 409) throw new Error();
+      const job = await request.json();
+      if (job.error) {
+        report(job.error, true);
+        return;
+      }
+      while (true) {
+        const reply = await fetch(job.status, { cache: "no-store" });
+        if (!reply.ok) throw new Error();
+        const progress = await reply.json();
+        if (progress.phase === "ready") {
+          report("Резервная копия готова. Начинаем скачивание.");
+          const link = document.createElement("a");
+          link.href = job.download;
+          link.download = "";
+          document.body.append(link);
+          link.click();
+          link.remove();
+          return;
+        }
+        if (progress.phase === "error") throw new Error();
+        report(progress.phase === "check" ? "Проверяем резервную копию…" : `Копируем базу… ${progress.percent}%`);
+        await new Promise(resolve => setTimeout(resolve, 900));
+      }
+    } catch {
+      report("Не удалось скачать резервную копию. Попробуйте ещё раз.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 for (const form of document.querySelectorAll("[data-restore-form]")) {
   form.addEventListener("submit", () => {
     form.querySelector('button[type="submit"]').disabled = true;

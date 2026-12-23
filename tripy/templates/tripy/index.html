@@ -7,18 +7,11 @@
     <h1>Поездки</h1>
     <p>Планы, маршруты и воспоминания</p>
   </div>
-  <div class="trip-heading-actions">
-    <a class="button primary" href="{% url 'trip_add' %}">{% icon "plus" %} Новая поездка</a>
-    <form method="post" action="{% url 'backup_download' %}">
-      {% csrf_token %}
-      <button class="button" type="submit">{% icon "download" %} Скачать резервную копию</button>
-    </form>
-    <a class="button" href="{% url 'backup_restore' %}">{% icon "upload" %} Восстановить из резервной копии</a>
-  </div>
+  <a class="button primary" href="{% url 'trip_add' %}">{% icon "plus" %} Новая поездка</a>
 </header>
 
-<form class="filter-bar" method="get" data-filter-form aria-label="Фильтры поездок">
-  <div class="filter-group">
+<div class="filter-bar">
+  <form class="filter-group" method="get" data-filter-form aria-label="Фильтры поездок">
     <label class="select-filter">
       {% icon "sort" %}
       <span class="sr-only">Сортировка</span>
@@ -42,9 +35,17 @@
       <button type="submit" aria-label="Найти поездку" title="Найти поездку">{% icon "search" %}</button>
     </div>
     <noscript><button class="button compact">Применить</button></noscript>
+  </form>
+  <div class="filter-actions">
+    {% if trips %}<span class="count">Поездок: {{ trips|length }}</span>{% endif %}
+    <a class="button backup-action" href="{% url 'backup_restore' %}">{% icon "upload" %} Импорт бэкапа</a>
+    <form method="post" action="{% url 'backup_download' %}" data-backup-prepare="{% url 'backup_prepare' %}">
+      {% csrf_token %}
+      <button class="button backup-action" type="submit">{% icon "download" %} Экспорт бэкапа</button>
+    </form>
   </div>
-  {% if trips %}<span class="count">Поездок: {{ trips|length }}</span>{% endif %}
-</form>
+</div>
+<p class="backup-status" data-backup-status role="status" hidden></p>
 
 {% if trips %}
   <div class="trip-grid">

@@ -5,12 +5,13 @@ from functools import partial
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db.migrations.executor import MigrationExecutor
-from django.test import Client, TestCase, TransactionTestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from PIL import Image
 
@@ -36,7 +37,7 @@ class BackupTests(TransactionTestCase):
         url = reverse("backup_download")
         self.assertEqual(client.get(url).status_code, 405)
         self.assertEqual(client.post(url).status_code, 403)
-        self.assertContains(client.get(reverse("index")), "Скачать резервную копию")
+        self.assertContains(client.get(reverse("index")), "Экспорт бэкапа")
         with TemporaryDirectory() as folder:
             snapshots = Path(folder) / "snapshots"
             snapshots.mkdir()
@@ -56,7 +57,7 @@ class BackupTests(TransactionTestCase):
                 self.assertEqual(database.execute("SELECT title FROM tripy_trip").fetchone()[0], trip.title)
                 self.assertEqual(database.execute("SELECT kind, payload FROM tripy_asset ORDER BY id").fetchall(), attachments)
 
-    def test_restore_replaces_trips_and_keeps_a_copy_of_the_previous_database(self):
+    def test_restore_replaces_trips_with_the_uploaded_snapshot(self):
         country = Country.objects.create(code="RU", name="Россия", name_en="Russia")
         place = Place.objects.create(country=country, name="Казань", name_key="казань")
         trip = Trip.objects.create(title="Из копии")
@@ -70,19 +71,42 @@ class BackupTests(TransactionTestCase):
 
         with TemporaryDirectory() as folder:
             archive = Path(folder) / "download.sqlite3"
-            recovery_dir = Path(folder) / "backups"
             write_backup(archive)
             Trip.objects.all().delete()
             Trip.objects.create(title="До восстановления")
-            with override_settings(BACKUP_DIR=recovery_dir), archive.open("rb") as upload:
+            with archive.open("rb") as upload:
                 response = self.client.post(reverse("backup_restore"), {"snapshot": upload, "confirmed": "on"})
 
             self.assertRedirects(response, reverse("index"))
             self.assertEqual(list(Trip.objects.values_list("title", flat=True)), ["Из копии"])
             self.assertEqual(list(Asset.objects.values_list("payload", flat=True)), [b"restored-photo", b"restored-ticket"])
-            recovery, = recovery_dir.glob("before_restore_*.sqlite3")
-            with closing(sqlite3.connect(recovery)) as database:
-                self.assertEqual(database.execute("SELECT title FROM tripy_trip").fetchone()[0], "До восстановления")
+
+    def test_export_prepares_a_download_and_consumes_its_link(self):
+        Trip.objects.create(title="Экспорт из браузера")
+        prepare = reverse("backup_prepare")
+        client = Client(enforce_csrf_checks=True)
+        self.assertEqual(client.post(prepare).status_code, 403)
+        client.get(reverse("index"))
+        started = client.post(prepare, {"csrfmiddlewaretoken": client.cookies["csrftoken"].value})
+        self.assertEqual(started.status_code, 202)
+        urls = started.json()
+        deadline = monotonic() + 10
+        while True:
+            status = client.get(urls["status"]).json()
+            if status["phase"] not in ("copy", "check") or monotonic() >= deadline:
+                break
+            sleep(0.05)
+        self.assertEqual(status["phase"], "ready")
+
+        with TemporaryDirectory() as folder:
+            snapshot = Path(folder) / "download.sqlite3"
+            with closing(client.get(urls["download"])) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response["Cache-Control"], "private, no-store")
+                snapshot.write_bytes(b"".join(response.streaming_content))
+            with closing(sqlite3.connect(snapshot)) as database:
+                self.assertEqual(database.execute("SELECT title FROM tripy_trip").fetchone()[0], "Экспорт из браузера")
+        self.assertEqual(client.get(urls["download"]).status_code, 404)
 
     def test_restore_rejects_an_unrelated_sqlite_file_without_touching_trips(self):
         Trip.objects.create(title="Оставить")
@@ -90,11 +114,9 @@ class BackupTests(TransactionTestCase):
             archive = Path(folder) / "other.sqlite3"
             with closing(sqlite3.connect(archive)) as other:
                 other.execute("CREATE TABLE unrelated (id INTEGER PRIMARY KEY)")
-            recovery_dir = Path(folder) / "backups"
-            with override_settings(BACKUP_DIR=recovery_dir), archive.open("rb") as upload:
+            with archive.open("rb") as upload:
                 response = self.client.post(reverse("backup_restore"), {"snapshot": upload, "confirmed": "on"})
             self.assertContains(response, "Выбранный файл не является резервной копией Tripy.")
-            self.assertFalse(recovery_dir.exists())
             self.assertEqual(Trip.objects.get().title, "Оставить")
 
     def test_restore_migrates_an_older_tripy_backup(self):
@@ -106,7 +128,7 @@ class BackupTests(TransactionTestCase):
                     cursor.execute("INSERT INTO tripy_trip (title, description, created_at) VALUES (%s, '', %s)", [
                         "Старая поездка", "2024-01-01 00:00:00",
                     ])
-            with override_settings(BACKUP_DIR=Path(folder) / "backups"), archive.open("rb") as upload:
+            with archive.open("rb") as upload:
                 response = self.client.post(reverse("backup_restore"), {"snapshot": upload, "confirmed": "on"})
             self.assertRedirects(response, reverse("index"))
             self.assertEqual(Trip.objects.get().title, "Старая поездка")

@@ -10,13 +10,14 @@ from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, Max, Min, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .backups import BackupDownload, BackupError
+from .backups import BackupDownload, BackupError, export_status, start_export, take_export
 from .forms import (
     MAX_PHOTOS, ExpenseForm, PlaceForm, RestoreForm, StepForm, TripForm, file_asset, place_label, sorted_countries,
 )
@@ -95,16 +96,45 @@ def download_backup(request):
         return redirect("index")
 
 
+@require_POST
+def prepare_backup(request):
+    try:
+        token = start_export()
+    except BackupError as error:
+        return JsonResponse({"error": str(error)}, status=409)
+    return JsonResponse({
+        "status": reverse("backup_status", args=[token]),
+        "download": reverse("backup_file", args=[token]),
+    }, status=202)
+
+
+@require_GET
+@never_cache
+def backup_status(request, token):
+    status = export_status(token)
+    if status is None:
+        raise Http404
+    return JsonResponse(status)
+
+
+@require_GET
+def backup_file(request, token):
+    snapshot = take_export(token)
+    if snapshot is None:
+        raise Http404
+    return BackupDownload(snapshot)
+
+
 @require_http_methods(["GET", "POST"])
 def restore_backup_view(request):
     form = RestoreForm(request.POST, request.FILES) if request.method == "POST" else RestoreForm()
     if request.method == "POST" and form.is_valid():
         try:
-            recovery = restore_backup(form.cleaned_data["snapshot"])
+            restore_backup(form.cleaned_data["snapshot"])
         except BackupError as error:
             form.add_error("snapshot", str(error))
         else:
-            messages.success(request, f"Данные восстановлены. Предыдущая база сохранена в backups/{recovery.name}.")
+            messages.success(request, "Данные восстановлены.")
             return redirect("index")
     return render(request, "tripy/restore.html", {"form": form, "nav": "trips"})
 

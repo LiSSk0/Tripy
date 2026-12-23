@@ -16,7 +16,7 @@
     <div class="shell site-header-inner">
       <a class="brand" href="{% url 'index' %}">
         <span class="brand-mark">{% icon "compass" %}</span>
-        <span>Tripy</span>
+        <span class="brand-wordmark">Tripy <small>by LiSSk0</small></span>
       </a>
       <nav class="tabs" aria-label="Разделы">
         <a href="{% url 'index' %}" {% if nav == 'trips' %}aria-current="page"{% endif %}>{% icon "luggage" %}Поездки</a>
@@ -33,9 +33,5 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
-  <footer class="shell site-footer">
-    <span>Tripy</span>
-    <span>Личный журнал поездок</span>
-  </footer>
 </body>
 </html>

@@ -2,6 +2,11 @@ from django.db import models
 from django.db.models import Q
 
 
+def clock_minute(day, time, offset):
+    if day is not None and time is not None:
+        return day.toordinal() * 1440 + time.hour * 60 + time.minute - offset
+
+
 class Country(models.Model):
     code = models.CharField(max_length=2, primary_key=True)
     name = models.CharField(max_length=150)
@@ -21,6 +26,7 @@ class Place(models.Model):
     ascii_key = models.CharField(max_length=250, db_index=True)
     geonames_id = models.PositiveIntegerField(unique=True, null=True, blank=True)
     population = models.PositiveBigIntegerField(default=0)
+    timezone_name = models.CharField("Часовой пояс", max_length=64, null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["-population", "id"], name="place_popularity_idx")]
@@ -70,6 +76,13 @@ class Step(models.Model):
     )
     destination = models.ForeignKey(Place, on_delete=models.PROTECT, related_name="+", verbose_name="Место назначения")
     departure = models.DateField("Дата отправления", null=True, blank=True)
+    departure_time = models.TimeField("Время отправления", null=True, blank=True)
+    transfer_arrival = models.DateField("Дата прибытия", null=True, blank=True)
+    arrival_time = models.TimeField("Время прибытия", null=True, blank=True)
+    departure_offset = models.SmallIntegerField(default=0)
+    arrival_offset = models.SmallIntegerField(default=0)
+    departure_offset_manual = models.BooleanField(default=True)
+    arrival_offset_manual = models.BooleanField(default=True)
     arrival = models.DateField("Начало пребывания", null=True, blank=True)
     leaving = models.DateField("Конец пребывания", null=True, blank=True)
     note = models.TextField("Заметка", blank=True)
@@ -91,7 +104,35 @@ class Step(models.Model):
                 condition=Q(has_visit=True) | Q(arrival__isnull=True, leaving__isnull=True, note=""),
                 name="transit_without_a_stay",
             ),
+            models.CheckConstraint(
+                condition=Q(departure_time__isnull=True, transfer_arrival__isnull=True, arrival_time__isnull=True)
+                | (~Q(transport="") & Q(departure__isnull=False, departure_time__isnull=False,
+                                         transfer_arrival__isnull=False, arrival_time__isnull=False)),
+                name="complete_transfer_clock",
+            ),
+            models.CheckConstraint(
+                condition=Q(transfer_arrival__isnull=True) | Q(has_visit=False)
+                | Q(arrival__isnull=False, arrival=models.F("transfer_arrival")),
+                name="stay_begins_at_transfer_arrival",
+            ),
         ]
+
+    @property
+    def route_dates(self):
+        return [day for day in (self.departure, self.transfer_arrival, self.arrival, self.leaving) if day]
+
+    @property
+    def departure_minute(self):
+        return clock_minute(self.departure, self.departure_time, self.departure_offset)
+
+    @property
+    def arrival_minute(self):
+        return clock_minute(self.transfer_arrival, self.arrival_time, self.arrival_offset)
+
+    @property
+    def travel_minutes(self):
+        if self.departure_minute is not None and self.arrival_minute is not None:
+            return self.arrival_minute - self.departure_minute
 
 
 class Expense(models.Model):

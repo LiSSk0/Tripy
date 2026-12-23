@@ -1,12 +1,11 @@
 {% extends "tripy/base.html" %}
 {% load tripy_ui %}
-{% block title %}Добавить место · Tripy{% endblock %}
+{% block title %}{% if editing %}Редактировать место{% else %}Добавить место{% endif %} · Tripy{% endblock %}
 {% block page_class %}narrow-page{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'directory' %}">{% icon "arrow-left" %} К справочнику</a>
 <header class="page-heading">
-  <h1>Добавить место</h1>
-  <p>Оно сразу появится в поиске при составлении маршрута.</p>
+  <h1>{% if editing %}Редактировать место{% else %}Добавить место{% endif %}</h1>
 </header>
 <form class="panel edit-form" method="post">
   {% csrf_token %}
@@ -14,6 +13,7 @@
   {% include "tripy/field.html" with field=form.country %}
   {% include "tripy/field.html" with field=form.name %}
   {% include "tripy/field.html" with field=form.region %}
+  {% include "tripy/field.html" with field=form.timezone_name field_icon="clock" %}
   <div class="form-actions">
     <button class="button primary" type="submit">{% icon "check" %} Сохранить</button>
     <a class="button subtle" href="{% url 'directory' %}">Отмена</a>

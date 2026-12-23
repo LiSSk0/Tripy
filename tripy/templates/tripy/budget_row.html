@@ -1,0 +1,11 @@
+{% load l10n tripy_ui %}
+<tr data-budget-row data-kopecks="{{ expense.kopecks|unlocalize }}">
+  <td data-budget-title>{{ expense.title }}</td>
+  <td>{{ expense.kopecks|rubles }}</td>
+  <td><div class="budget-row-actions">
+    <a class="icon-button" href="{% url 'expense_edit' trip.pk expense.pk %}" data-budget-edit
+      title="Редактировать трату" aria-label="Редактировать трату {{ expense.title }}">{% icon "edit" %}</a>
+    <a class="icon-button budget-delete" href="{% url 'expense_delete' trip.pk expense.pk %}" data-budget-delete
+      title="Удалить трату" aria-label="Удалить трату {{ expense.title }}">{% icon "trash" %}</a>
+  </div></td>
+</tr>

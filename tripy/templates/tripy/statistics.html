@@ -1,5 +1,5 @@
 {% extends "tripy/base.html" %}
-{% load tripy_ui %}
+{% load l10n static tripy_ui %}
 {% block title %}Статистика · Tripy{% endblock %}
 {% block content %}
 <header class="page-heading">
@@ -9,13 +9,79 @@
 
 <div class="metric-grid">
   <div class="panel metric">{% icon "luggage" %}<strong>{{ trip_count }}</strong><span>Всего поездок</span></div>
-  <div class="panel metric">{% icon "globe" %}<strong>{{ countries|length }}</strong><span>Посещённые страны</span></div>
-  <div class="panel metric">{% icon "map-pin" %}<strong>{{ cities|length }}</strong><span>Посещённые места</span></div>
-  <div class="panel metric">{% icon "compass" %}<strong>{{ visit_count }}</strong><span>Посещения стран</span></div>
+  <div class="panel metric">
+    {% icon "globe" %}
+    <strong title="Из {{ country_count }} стран и территорий в справочнике">{{ countries|length }}<small>/{{ country_count }}</small></strong>
+    <span>Посещено стран</span>
+  </div>
+  <div class="panel metric">{% icon "map-pin" %}<strong>{{ city_count }}</strong><span>Посещено городов</span></div>
 </div>
-<p class="stats-help">Посещение засчитывается, когда наступает дата остановки, переезда или самой поездки. Каждая страна считается один раз за поездку.</p>
-
 <div class="statistics-grid">
+  <section class="panel statistics-panel world-map-panel" aria-labelledby="world-map-title" data-trip-map>
+    <div class="split-row map-heading">
+      <h2 id="world-map-title">Карта поездок</h2>
+      <div class="map-controls" role="group" aria-label="Масштаб карты" data-map-controls hidden>
+        <button type="button" class="icon-button" data-map-zoom-in title="Приблизить карту" aria-label="Приблизить карту">{% icon "plus" %}</button>
+        <button type="button" class="icon-button" data-map-zoom-out title="Отдалить карту" aria-label="Отдалить карту">{% icon "minus" %}</button>
+        <button type="button" class="icon-button" data-map-reset title="Сбросить масштаб" aria-label="Сбросить масштаб">{% icon "fit" %}</button>
+      </div>
+    </div>
+    <div class="world-map" data-map-viewport>
+      <svg viewBox="0 0 1000 480" role="img" aria-labelledby="world-map-description" data-map-svg>
+        <title id="world-map-description">Карта мира. Посещённые страны показаны тёмно-синим цветом.</title>
+        {% for region in map_regions %}
+          {% if region.path %}
+            <path class="{% if region.visited %}visited{% endif %}" data-country="{{ region.code }}" d="{{ region.path }}"
+              data-map-region data-name="{{ region.name }}" data-visits="{{ region.visits|unlocalize }}"/>
+          {% endif %}
+        {% endfor %}
+        {% for region in map_regions %}
+          {% if region.marker and region.visited %}
+            <circle class="visited" data-country="{{ region.code }}" data-map-region
+              data-name="{{ region.name }}" data-visits="{{ region.visits|unlocalize }}"
+              cx="{{ region.marker.0|unlocalize }}" cy="{{ region.marker.1|unlocalize }}" r="3.3"/>
+          {% endif %}
+        {% endfor %}
+      </svg>
+      <div class="map-tooltip" role="status" data-map-tooltip hidden>
+        <strong data-map-name></strong><span data-map-visits></span>
+      </div>
+    </div>
+    <div class="map-legend">
+      <span><i class="map-key map-key-visited"></i> Посещено</span>
+      <span><i class="map-key"></i> Остальные страны</span>
+    </div>
+  </section>
+  <section class="panel statistics-panel months-statistics" aria-labelledby="months-title">
+    <div class="split-row">
+      <div>
+        <h2 id="months-title">Поездки по месяцам</h2>
+        <p class="field-help">По дате начала поездки</p>
+      </div>
+      <form method="get" data-filter-form aria-label="Год для диаграммы">
+        <label class="select-filter">
+          {% icon "calendar" %}<span class="sr-only">Год</span>
+          <select name="year">
+            {% for year in year_options %}<option value="{{ year|stringformat:'d' }}" {% if year == chart_year %}selected{% endif %}>{{ year|stringformat:"d" }}</option>{% endfor %}
+          </select>
+          {% icon "chevron-down" %}
+        </label>
+        <noscript><button class="button compact" type="submit">Показать</button></noscript>
+      </form>
+    </div>
+    <ol class="month-chart">
+      {% for month in months %}
+        <li title="{{ month.name|capfirst }}: {{ month.count }}">
+          <span class="month-track" style="--height: {{ month.percent|stringformat:'d' }}%">
+            <span class="month-bar" aria-hidden="true"></span>
+            <strong>{{ month.count }}</strong>
+          </span>
+          <span class="month-label" aria-hidden="true">{{ month.label }}</span>
+          <span class="sr-only">{{ month.name }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
   <section class="panel statistics-panel">
     <h2>Поездки по годам</h2>
     {% if years %}
@@ -27,25 +93,13 @@
     {% else %}<p class="muted">График появится, когда у поездок будут даты.</p>{% endif %}
   </section>
   <section class="panel statistics-panel">
-    <h2>Посещённые страны</h2>
+    <h2>Страны по поездкам</h2>
     {% if countries %}
       <ul class="stat-list">
         {% for country in countries %}<li><span>{{ country.destination__country__name }}</span><strong>{{ country.count }}</strong></li>{% endfor %}
       </ul>
     {% else %}<p class="muted">Пока нет посещений.</p>{% endif %}
   </section>
-  <section class="panel statistics-panel places-statistics">
-    <div class="split-row">
-      <h2>Посещённые места</h2>
-      {% if cities %}<span class="count">Остановок: {{ stop_count }}</span>{% endif %}
-    </div>
-    {% if cities %}
-      <ul class="stat-list city-list">
-        {% for city in cities %}
-          <li><div><span>{{ city.destination__name }}</span><small>{{ city.destination__country__name }}{% if city.destination__region %} · {{ city.destination__region }}{% endif %}</small></div><strong>{{ city.count }}</strong></li>
-        {% endfor %}
-      </ul>
-    {% else %}<p class="muted">Здесь будут города и другие остановки из ваших маршрутов.</p>{% endif %}
-  </section>
 </div>
+<script defer src="{% static 'tripy/map.js' %}"></script>
 {% endblock %}

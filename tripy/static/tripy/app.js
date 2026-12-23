@@ -7,17 +7,173 @@ for (const form of document.querySelectorAll("[data-filter-form]")) {
 }
 
 for (const form of document.querySelectorAll("[data-step-form]")) {
-  const transport = form.querySelector("#id_transport");
+  const picker = form.querySelector("[data-transport-picker]");
+  const transportFields = form.querySelectorAll('[data-field="transport-only"]');
+  const transferDates = form.querySelector("[data-transfer-dates]");
+  const transferArrival = form.querySelector("#id_transfer_arrival");
+  const stayStart = form.querySelector("#id_arrival");
+  const stayEnd = form.querySelector("#id_leaving");
+  const timezonePair = form.querySelector("[data-timezone-pair]");
+  const offsets = [form.querySelector("#id_departure_offset"), form.querySelector("#id_arrival_offset")];
+  function showTimezones() {
+    const zones = ["origin", "destination"].map((field, index) => {
+      const offset = offsets[index];
+      return offset.value ? offset.selectedOptions[0].textContent
+        : form.querySelector(`#id_${field}`).closest("[data-place-finder]").dataset.timezone;
+    });
+    timezonePair.textContent = zones.filter(Boolean).join(" → ");
+    timezonePair.hidden = !zones.some(Boolean);
+  }
+  function syncStay() {
+    if (!stayStart) return;
+    const hasTransfer = Boolean(picker.querySelector("input:checked")?.value);
+    if (hasTransfer) stayStart.value = transferArrival.value;
+    stayStart.readOnly = hasTransfer;
+    stayStart.required = !hasTransfer;
+    stayEnd.min = stayStart.value;
+  }
+
   function showTransportFields() {
-    for (const field of form.querySelectorAll('[data-field="transport-only"]')) {
-      field.hidden = !transport.value && !field.classList.contains("field-invalid");
-      for (const input of field.querySelectorAll("input")) {
+    const transport = picker.querySelector("input:checked")?.value;
+    for (const field of transportFields) {
+      const hasError = field.matches(".field-invalid") || field.querySelector(".field-invalid");
+      field.hidden = !transport && !hasError;
+      for (const input of field.querySelectorAll("input, select")) {
         input.disabled = field.hidden;
       }
     }
+    for (const input of transferDates.querySelectorAll("input")) {
+      input.required = Boolean(transport);
+    }
+    form.querySelector("#id_origin_search").setAttribute("aria-required", String(Boolean(transport)));
+    syncStay();
   }
-  transport.addEventListener("change", showTransportFields);
+  picker.addEventListener("change", showTransportFields);
+  transferArrival.addEventListener("input", syncStay);
+  stayStart?.addEventListener("input", syncStay);
+  form.addEventListener("placechange", showTimezones);
+  offsets.forEach(offset => offset.addEventListener("change", showTimezones));
   showTransportFields();
+  showTimezones();
+}
+
+for (const budget of document.querySelectorAll("[data-budget]")) {
+  const rows = budget.querySelector("[data-budget-rows]");
+  const empty = budget.querySelector("[data-budget-empty]");
+  const add = budget.querySelector("[data-budget-add]");
+  const template = budget.querySelector("[data-budget-template]");
+  const total = budget.querySelector("[data-budget-total]");
+  const error = budget.querySelector("[data-budget-error]");
+  const token = budget.querySelector('[name="csrfmiddlewaretoken"]').value;
+  const rubles = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+  let editorIndex = 0;
+
+  function refreshBudget() {
+    const saved = [...rows.querySelectorAll("[data-kopecks]")];
+    const kopecks = saved.reduce((sum, row) => sum + Number(row.dataset.kopecks), 0);
+    const fraction = kopecks % 100;
+    total.textContent = rubles.format(Math.floor(kopecks / 100))
+      + (fraction ? `,${String(fraction).padStart(2, "0")}` : "") + "\u00a0₽";
+    empty.hidden = Boolean(rows.querySelector("[data-budget-row], [data-budget-draft]"));
+  }
+
+  function report(target, message = "") {
+    target.textContent = message;
+    target.hidden = !message;
+  }
+
+  function post(url, body) {
+    return fetch(url, { method: "POST", body, headers: { Accept: "application/json", "X-CSRFToken": token } });
+  }
+
+  function openEditor(url, original) {
+    const row = template.content.firstElementChild.cloneNode(true);
+    const form = row.querySelector("form");
+    const title = row.querySelector('[name="title"]');
+    const amount = row.querySelector('[name="amount"]');
+    const rowError = row.querySelector(".budget-error");
+    form.id = `budget-editor-${++editorIndex}`;
+    form.action = url;
+    for (const input of [title, amount]) {
+      input.id = `${form.id}-${input.name}`;
+      input.setAttribute("form", form.id);
+    }
+
+    if (original) {
+      row.dataset.kopecks = original.dataset.kopecks;
+      title.value = original.querySelector("[data-budget-title]").textContent;
+      amount.value = String(Number(row.dataset.kopecks) / 100).replace(".", ",");
+      original.replaceWith(row);
+    } else {
+      empty.before(row);
+    }
+    refreshBudget();
+    title.focus();
+
+    row.querySelector("[data-budget-cancel]").addEventListener("click", () => {
+      if (original) {
+        row.replaceWith(original);
+        original.querySelector("[data-budget-edit]").focus();
+      } else {
+        row.remove();
+        add.focus();
+      }
+      refreshBudget();
+    });
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      report(rowError);
+      const body = new FormData(form);
+      const controls = [...form.elements];
+      controls.forEach(control => { control.disabled = true; });
+      try {
+        const response = await post(form.action, body);
+        const data = await response.json();
+        if (response.ok) {
+          const rendered = document.createElement("tbody");
+          rendered.innerHTML = data.row;
+          const saved = rendered.firstElementChild;
+          row.replaceWith(saved);
+          saved.querySelector("[data-budget-edit]").focus();
+          refreshBudget();
+        } else if (data.errors) {
+          report(rowError, Object.values(data.errors).flat().map(item => item.message).join(" "));
+        } else {
+          throw new Error("Budget save failed");
+        }
+      } catch {
+        report(rowError, "Не удалось сохранить строку. Попробуйте ещё раз.");
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+      }
+    });
+  }
+
+  budget.addEventListener("click", async event => {
+    const action = event.target.closest("[data-budget-add], [data-budget-edit], [data-budget-delete]");
+    if (!action || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    report(error);
+    const row = action.closest("[data-budget-row]");
+    if (row?.hasAttribute("aria-busy")) return;
+    if (!("budgetDelete" in action.dataset)) {
+      openEditor(action.href, row);
+      return;
+    }
+    row.setAttribute("aria-busy", "true");
+    try {
+      const response = await post(action.href);
+      if (!response.ok) throw new Error("Budget delete failed");
+      row.remove();
+      add.focus();
+      refreshBudget();
+    } catch {
+      report(error, "Не удалось удалить трату. Попробуйте ещё раз.");
+    } finally {
+      row.removeAttribute("aria-busy");
+    }
+  });
 }
 
 for (const finder of document.querySelectorAll("[data-place-finder]")) {
@@ -48,8 +204,14 @@ for (const finder of document.querySelectorAll("[data-place-finder]")) {
     const place = matches[index];
     value.value = place.id;
     input.value = place.label;
+    setTimezone(place.timezone);
     report();
     close();
+  }
+
+  function setTimezone(timezone) {
+    finder.dataset.timezone = timezone || "";
+    finder.dispatchEvent(new Event("placechange", { bubbles: true }));
   }
 
   async function search(query) {
@@ -91,6 +253,7 @@ for (const finder of document.querySelectorAll("[data-place-finder]")) {
 
   input.addEventListener("input", () => {
     value.value = "";
+    setTimezone("");
     schedule();
   });
   input.addEventListener("focus", schedule);

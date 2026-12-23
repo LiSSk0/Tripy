@@ -2,7 +2,10 @@
 {% load tripy_ui %}
 {% block title %}{{ trip.title }} · Tripy{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'index' %}">{% icon "arrow-left" %} К поездкам</a>
+<div class="trip-topbar">
+  <a class="back-link" href="{% url 'index' %}">{% icon "arrow-left" %} К поездкам</a>
+  <a class="text-link danger-link trip-delete-link" href="{% url 'trip_delete' trip.pk %}">{% icon "trash" %} Удалить поездку</a>
+</div>
 <header class="page-heading heading-action">
   <div>
     <h1>{{ trip.title }}</h1>
@@ -23,27 +26,42 @@
 <div class="detail-grid">
   <aside class="budget" id="budget">
     <div class="section-title">
-      <h2>Бюджет</h2>
+      <h2>{% icon "wallet" %} Бюджет</h2>
     </div>
-    <div class="panel budget-panel">
+    <div class="panel budget-panel" data-budget>
+      {% csrf_token %}
       <table class="budget-table" aria-label="Расходы поездки">
-        <thead><tr><th scope="col">Трата</th><th scope="col">Стоимость</th></tr></thead>
-        <tbody>
+        <thead><tr>
+          <th scope="col">Трата</th>
+          <th scope="col">Стоимость</th>
+          <th scope="col"><span class="sr-only">Действия</span></th>
+        </tr></thead>
+        <tbody data-budget-rows>
           {% for expense in expenses %}
-            <tr><td><a href="{% url 'expense_edit' trip.pk expense.pk %}">{{ expense.title }}</a></td><td>{{ expense.kopecks|rubles }}</td></tr>
-          {% empty %}
-            <tr><td colspan="2" class="muted">Трат пока нет</td></tr>
+            {% include "tripy/budget_row.html" %}
           {% endfor %}
+          <tr data-budget-empty {% if expenses %}hidden{% endif %}><td colspan="3" class="muted">Трат пока нет</td></tr>
         </tbody>
-        <tfoot><tr><th scope="row">Итого</th><td>{{ total|rubles }}</td></tr></tfoot>
+        <tfoot><tr><th scope="row">Итого</th><td colspan="2" data-budget-total>{{ total|rubles }}</td></tr></tfoot>
       </table>
-      <a class="button budget-add" href="{% url 'expense_add' trip.pk %}">{% icon "plus" %} Добавить трату</a>
+      <template data-budget-template>
+        <tr data-budget-draft>
+          <td>{{ budget_editor.title }}<p class="budget-error" role="alert" hidden></p></td>
+          <td>{{ budget_editor.amount }}</td>
+          <td><form class="budget-row-actions">
+            <button type="submit" class="icon-button budget-save" title="Сохранить строку" aria-label="Сохранить строку">{% icon "check" %}</button>
+            <button type="button" class="icon-button" data-budget-cancel title="Отменить редактирование" aria-label="Отменить редактирование">{% icon "close" %}</button>
+          </form></td>
+        </tr>
+      </template>
+      <p class="budget-error" data-budget-error role="alert" hidden></p>
+      <a class="button compact budget-add" href="{% url 'expense_add' trip.pk %}" data-budget-add>{% icon "plus" %} Добавить строку</a>
     </div>
   </aside>
 
   <section class="route" id="route">
     <div class="section-title">
-      <h2>План поездки</h2>
+      <h2>{% icon "route" %} План поездки</h2>
     </div>
     {% if steps %}
       <ol class="timeline">
@@ -51,11 +69,20 @@
           <li class="timeline-step" id="step-{{ step.pk }}">
             {% if step.transport %}
               <div class="timeline-row">
-                <span class="timeline-marker transfer-marker">{% icon step.transport %}</span>
+                <span class="timeline-marker transport-icon" data-transport="{{ step.transport }}">{% icon step.transport %}</span>
                 <div class="transfer-card">
                   <div class="split-row">
                     <div class="transfer-data">
-                      <p class="transfer-meta">{{ step.get_transport_display }}{% if step.departure %} · {{ step.departure|date_span }}{% endif %}</p>
+                      <p class="transfer-meta">
+                        <span class="transport-name" data-transport="{{ step.transport }}">{{ step.get_transport_display }}</span>
+                        {% if step.departure %}
+                          <span>{% icon "calendar" %} {{ step.departure|date_span }}{% if step.departure_time %}, {{ step.departure_time|time:"H:i" }}{% endif %}</span>
+                        {% endif %}
+                        {% if step.transfer_arrival %}
+                          <span>{% icon "arrow-right" %}{% if step.transfer_arrival != step.departure %} {{ step.transfer_arrival|date_span }},{% endif %} {{ step.arrival_time|time:"H:i" }}</span>
+                          <span class="transfer-duration">{% icon "clock" %} {{ step.travel_minutes|travel_duration }}</span>
+                        {% endif %}
+                      </p>
                       <h3>{{ step.origin.name }} <span class="route-arrow">{% icon "arrow-right" %}</span> {{ step.destination.name }}</h3>
                     </div>
                     {% if not step.has_visit %}
@@ -106,10 +133,9 @@
     {% endif %}
     <div class="route-actions">
       <a class="button primary" href="{% url 'step_add' trip.pk %}">{% icon "plus" %} Добавить город</a>
-      <a class="button" href="{% url 'transfer_add' trip.pk %}">{% icon "arrow-right" %} Только переезд</a>
+      <a class="button" href="{% url 'transfer_add' trip.pk %}">{% icon "route" %} Только переезд</a>
     </div>
   </section>
 </div>
 
-<div class="trip-danger"><a class="text-link danger-link" href="{% url 'trip_delete' trip.pk %}">Удалить поездку</a></div>
 {% endblock %}

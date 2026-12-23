@@ -8,7 +8,7 @@
 </a>
 <header class="page-heading">
   <h1>{% if trip %}Редактировать поездку{% else %}Новая поездка{% endif %}</h1>
-  <p>Если даты уже известны, укажите их. Иначе Tripy возьмёт их из маршрута.</p>
+  <p>Укажите период, в который входят все переезды и остановки.</p>
 </header>
 <form class="panel edit-form" method="post" enctype="multipart/form-data">
   {% csrf_token %}

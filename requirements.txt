@@ -2,3 +2,4 @@ Django>=5.2,<5.3
 Babel>=2.17,<3
 Pillow>=11.3,<14
 pillow-heif>=1.0,<2
+tzdata>=2024.1

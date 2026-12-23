@@ -20,6 +20,7 @@ urlpatterns = [
     path("assets/<int:asset_id>/", views.asset_content, name="asset"),
     path("places/", views.directory, name="directory"),
     path("places/new/", views.place_add, name="place_add"),
+    path("places/<int:place_id>/edit/", views.place_add, name="place_edit"),
     path("places/search/", views.place_search, name="place_search"),
     path("statistics/", views.statistics, name="statistics"),
     path("static/<path:path>", serve_static, {"insecure": True}),

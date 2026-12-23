@@ -50,11 +50,8 @@
             <div class="trip-image trip-placeholder">{% icon "map" %}</div>
           {% endif %}
           <div class="trip-card-body">
-            <div>
-              <h2>{{ trip.title }}</h2>
-              <span class="date-line">{% icon "calendar" %} {{ trip.start|date_span:trip.end }}</span>
-            </div>
-            <span class="card-arrow">{% icon "arrow-up-right" %}</span>
+            <h2>{{ trip.title }}</h2>
+            <span class="date-line">{% icon "calendar" %} {{ trip.start|date_span:trip.end }}</span>
           </div>
         </a>
       </article>

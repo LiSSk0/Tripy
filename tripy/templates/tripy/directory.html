@@ -35,7 +35,8 @@
       {% for place in places %}
         <tr>
           <td><strong>{{ place.name }}</strong>
-            {% if not place.geonames_id %}<span class="own-label">Моё место</span>{% endif %}
+            {% if not place.geonames_id %}<a class="own-label" href="{% url 'place_edit' place.pk %}"
+              aria-label="Редактировать место {{ place.name }}">{% icon "edit" %} Моё место</a>{% endif %}
             {% if place.local_name or place.region %}<span class="place-details">
               {{ place.local_name }}{% if place.local_name and place.region %} · {% endif %}{{ place.region }}
             </span>{% endif %}

@@ -20,6 +20,16 @@ def date_span(start: date | None, end: date | None = None):
 
 
 @register.filter
+def travel_duration(minutes):
+    if minutes is None:
+        return ""
+    hours, remainder = divmod(minutes, 60)
+    if not hours:
+        return f"{remainder} мин"
+    return f"{hours} ч {remainder} мин" if remainder else f"{hours} ч"
+
+
+@register.filter
 def rubles(kopecks):
     whole, fraction = divmod(kopecks, 100)
     amount = f"{whole:,}".replace(",", " ")

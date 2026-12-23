@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from PIL import Image
 
-from .models import Asset, Country, Place, Step, Trip
+from .models import Asset, Country, Expense, Place, Step, Trip
 
 
 class DirectoryTests(TestCase):
@@ -23,8 +23,8 @@ class TripTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         country = Country.objects.create(code="RU", name="Россия", name_en="Russia")
-        cls.city = Place.objects.create(country=country, name="Казань", name_key="казань")
-        cls.origin = Place.objects.create(country=country, name="Москва", name_key="москва")
+        cls.city = Place.objects.create(country=country, name="Казань", name_key="казань", timezone_name="Europe/Moscow")
+        cls.origin = Place.objects.create(country=country, name="Москва", name_key="москва", timezone_name="Europe/Moscow")
         cls.trip = Trip.objects.create(title="Выходные")
 
     def test_sixth_photo_leaves_existing_attachments_and_step_intact(self):
@@ -36,6 +36,8 @@ class TripTests(TestCase):
         Image.new("RGB", (10, 10), "green").save(photo, "JPEG")
         response = self.client.post(reverse("step_edit", args=[self.trip.pk, step.pk]), {
             "destination": self.city.pk,
+            "arrival": "2025-02-01",
+            "leaving": "2025-02-01",
             "note": "Новое описание",
             "photos": SimpleUploadedFile("sixth.jpg", photo.getvalue(), content_type="image/jpeg"),
         })
@@ -44,7 +46,7 @@ class TripTests(TestCase):
         self.assertEqual(step.note, "")
         self.assertEqual(step.assets.count(), 5)
 
-    def test_country_visits_ignore_future_stops_and_deduplicate_by_trip(self):
+    def test_country_visits_include_future_stops_and_deduplicate_by_trip(self):
         past = date.today() - timedelta(days=1)
         future = date.today() + timedelta(days=1)
         Step.objects.bulk_create([
@@ -55,9 +57,14 @@ class TripTests(TestCase):
                  has_visit=False, transport=Step.Transport.TRAIN, departure=past),
         ])
         response = self.client.get(reverse("statistics"))
-        self.assertEqual(response.context["visit_count"], 1)
-        self.assertEqual(response.context["stop_count"], 2)
-        self.assertEqual(len(response.context["cities"]), 1)
+        self.assertEqual(response.context["countries"][0]["count"], 1)
+        self.assertEqual(response.context["country_count"], 1)
+        self.assertEqual(response.context["city_count"], 2)
+        regions = {item["code"]: item for item in response.context["map_regions"]}
+        self.assertTrue(regions["RU"]["visited"])
+        self.assertEqual(regions["RU"]["visits"], 1)
+        self.assertFalse(regions["GB"]["visited"])
+        self.assertEqual(regions["GB"]["visits"], 0)
 
     def test_year_filter_includes_trips_that_cross_new_year(self):
         self.trip.start_date = date(2024, 12, 31)
@@ -67,3 +74,89 @@ class TripTests(TestCase):
             with self.subTest(year=year):
                 response = self.client.get(reverse("index"), {"year": year})
                 self.assertEqual(response.context["trips"], [self.trip])
+
+    def test_overnight_transfer_sets_stay_date_and_uses_both_utc_offsets(self):
+        response = self.client.post(reverse("step_add", args=[self.trip.pk]), {
+            "transport": "train", "origin": self.origin.pk, "destination": self.city.pk,
+            "departure": "2025-02-01", "departure_time": "23:00", "departure_offset": "180",
+            "transfer_arrival": "2025-02-02", "arrival_time": "03:30", "arrival_offset": "240",
+            "arrival": "2025-02-01", "leaving": "2025-02-03",
+        })
+        self.assertEqual(response.status_code, 302)
+        step = self.trip.steps.get()
+        self.assertEqual(step.arrival, date(2025, 2, 2))
+        self.assertEqual(step.travel_minutes, 210)
+        self.assertContains(self.client.get(reverse("trip", args=[self.trip.pk])), "3 ч 30 мин")
+
+    def test_transfer_requires_times_and_rejects_an_earlier_arrival(self):
+        data = {
+            "transport": "bus", "origin": self.origin.pk, "destination": self.city.pk,
+            "departure": "2025-02-01", "transfer_arrival": "2025-02-01", "departure_time": "10:00",
+        }
+        url = reverse("transfer_add", args=[self.trip.pk])
+        self.assertContains(self.client.post(url, data), "Заполните это поле.")
+        data["arrival_time"] = "09:00"
+        self.assertContains(self.client.post(url, data), "Прибытие должно быть в момент отправления или позже.")
+        self.assertFalse(self.trip.steps.exists())
+
+    def test_auto_timezones_use_the_travel_date_including_daylight_saving(self):
+        country = Country.objects.create(code="GB", name="Великобритания", name_en="United Kingdom")
+        london = Place.objects.create(country=country, name="Лондон", name_key="лондон", timezone_name="Europe/London")
+        for day, expected_offset, expected_minutes in (("2026-01-19", 0, 360), ("2026-07-19", 60, 300)):
+            trip = Trip.objects.create(title="Лондон")
+            response = self.client.post(reverse("transfer_add", args=[trip.pk]), {
+                "transport": "plane", "origin": self.origin.pk, "destination": london.pk,
+                "departure": day, "departure_time": "12:00", "transfer_arrival": day, "arrival_time": "15:00",
+            })
+            self.assertEqual(response.status_code, 302)
+            step = trip.steps.get()
+            self.assertEqual((step.departure_offset, step.arrival_offset), (180, expected_offset))
+            self.assertFalse(step.arrival_offset_manual)
+            self.assertEqual(step.travel_minutes, expected_minutes)
+
+    def test_manual_places_need_a_timezone(self):
+        url = reverse("place_add")
+        data = {"country": "RU", "name": "Пункт маршрута"}
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertFalse(Place.objects.filter(name=data["name"]).exists())
+        response = self.client.post(url, {**data, "timezone_name": "Asia/Yekaterinburg"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Place.objects.get(name=data["name"]).timezone_name, "Asia/Yekaterinburg")
+
+    def test_stay_dates_and_route_order_are_required(self):
+        Step.objects.create(
+            trip=self.trip, position=1, destination=self.origin,
+            arrival=date(2025, 2, 3), leaving=date(2025, 2, 5),
+        )
+        url = reverse("step_add", args=[self.trip.pk])
+        self.assertContains(self.client.post(url, {"destination": self.city.pk}), "Укажите начало пребывания.")
+        response = self.client.post(url, {
+            "destination": self.city.pk, "arrival": "2025-02-04", "leaving": "2025-02-06",
+        })
+        self.assertContains(response, "Этот этап начинается раньше, чем заканчивается предыдущий.")
+
+    def test_budget_changes_only_the_requested_row(self):
+        kept = Expense.objects.create(trip=self.trip, title="Билет", kopecks=50000)
+        removed = Expense.objects.create(trip=self.trip, title="Отель", kopecks=100000)
+        edit = reverse("expense_edit", args=[self.trip.pk, kept.pk])
+        add = reverse("expense_add", args=[self.trip.pk])
+        delete = reverse("expense_delete", args=[self.trip.pk, removed.pk])
+        options = {"headers": {"Accept": "application/json"}}
+        invalid = self.client.post(edit, {"title": "Билеты", "amount": "нет"}, **options)
+        self.assertEqual(invalid.status_code, 400)
+        response = self.client.post(edit, {"title": "Билеты", "amount": "500,30"}, **options)
+        self.assertContains(response, "500,30")
+        self.assertEqual(self.trip.expenses.get(pk=removed.pk).kopecks, 100000)
+        self.assertEqual(self.client.post(add, {"title": "Кофе", "amount": "150,20"}, **options).status_code, 200)
+        self.assertEqual(self.client.post(delete, **options).status_code, 200)
+        self.assertEqual(
+            list(self.trip.expenses.order_by("pk").values_list("title", "kopecks")),
+            [("Билеты", 50030), ("Кофе", 15020)],
+        )
+
+    def test_month_chart_counts_each_trip_in_its_start_month(self):
+        for day in (date(2080, 1, 3), date(2080, 1, 31), date(2080, 3, 5), date(2081, 1, 1)):
+            Trip.objects.create(title="Поездка", start_date=day)
+        response = self.client.get(reverse("statistics"), {"year": "2080"})
+        self.assertEqual(response.context["trip_count"], 5)
+        self.assertEqual([month["count"] for month in response.context["months"]], [2, 0, 1] + [0] * 9)

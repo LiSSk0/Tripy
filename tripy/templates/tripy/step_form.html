@@ -13,27 +13,55 @@
 <form class="panel edit-form" method="post" enctype="multipart/form-data" data-step-form>
   {% csrf_token %}
   {{ form.non_field_errors }}
+  <fieldset class="transport-picker" data-transport-picker>
+    <legend>{{ form.transport.label }}{% if form.transport.field.required %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</legend>
+    <div class="transport-options">
+      {% for option in form.transport %}
+        <label class="transport-option" data-transport="{{ option.data.value }}">
+          {{ option.tag }}
+          <span class="transport-option-face">
+            <span class="transport-icon">
+              {% if option.data.value %}{% icon option.data.value %}{% else %}{% icon "map-pin" %}{% endif %}
+            </span>
+            <span>{{ option.choice_label }}</span>
+          </span>
+        </label>
+      {% endfor %}
+    </div>
+    {{ form.transport.errors }}
+  </fieldset>
   <div class="field-grid">
-    {% include "tripy/field.html" with field=form.transport %}
-    {% include "tripy/field.html" with field=form.departure field_name="transport-only" %}
-  </div>
-  <div class="field-grid">
-    {% include "tripy/field.html" with field=form.origin field_name="transport-only" %}
+    {% include "tripy/field.html" with field=form.origin field_name="transport-only" required_mark=True %}
     {% include "tripy/field.html" with field=form.destination %}
   </div>
   <p class="field-help"><a href="{% url 'place_add' %}" target="_blank" rel="noopener" class="text-link">Добавить место в справочник {% icon "arrow-up-right" %}</a></p>
-  {% include "tripy/field.html" with field=form.ticket field_name="transport-only" %}
+  <div class="field-grid" data-field="transport-only" data-transfer-dates>
+    {% include "tripy/field.html" with field=form.departure field_icon="calendar" required_mark=True %}
+    {% include "tripy/field.html" with field=form.departure_time field_icon="clock" required_mark=True %}
+    {% include "tripy/field.html" with field=form.transfer_arrival field_icon="calendar" required_mark=True %}
+    {% include "tripy/field.html" with field=form.arrival_time field_icon="clock" required_mark=True %}
+  </div>
+  <details class="transfer-timezones" data-field="transport-only"
+    {% if form.departure_offset.errors or form.arrival_offset.errors %}open{% endif %}>
+    <summary>Часовые пояса <small class="timezone-pair" data-timezone-pair hidden></small></summary>
+    <p class="field-help">Tripy учитывает часовой пояс каждого места и перевод часов на выбранную дату. При необходимости укажите смещение UTC вручную.</p>
+    <div class="field-grid">
+      {% include "tripy/field.html" with field=form.departure_offset %}
+      {% include "tripy/field.html" with field=form.arrival_offset %}
+    </div>
+  </details>
+  {% include "tripy/field.html" with field=form.ticket field_name="transport-only" field_icon="ticket" %}
 
   {% if has_visit %}
   <div class="form-section">
-    <h2>Пребывание</h2>
+    <h2>{% icon "map-pin" %} Пребывание</h2>
     <div class="field-grid">
-      {% include "tripy/field.html" with field=form.arrival %}
+      {% include "tripy/field.html" with field=form.arrival required_mark=True %}
       {% include "tripy/field.html" with field=form.leaving %}
     </div>
     {% include "tripy/field.html" with field=form.note %}
-    {% include "tripy/field.html" with field=form.photos %}
-    {% include "tripy/field.html" with field=form.documents %}
+    {% include "tripy/field.html" with field=form.photos field_icon="photo" %}
+    {% include "tripy/field.html" with field=form.documents field_icon="paperclip" %}
   </div>
   {% endif %}
   <div class="form-actions">

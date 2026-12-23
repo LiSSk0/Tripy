@@ -100,7 +100,19 @@ def geonames_rows(directory, dataset, countries):
             translated = russian.get(place_id, native)[:200]
             ascii_name = fields[2].decode("utf-8")[:200]
             region = regions.get(f'{code}.{tail[1].decode("utf-8")}', "")[:200]
-            yield place_id, code, translated, native, ascii_name, region, int(tail[5] or b"0")
+            timezone = tail[6].rsplit(b"\t", 2)[1].decode("ascii") or None
+            yield place_id, code, translated, native, ascii_name, region, int(tail[5] or b"0"), timezone
+
+
+def geonames_timezones(path):
+    with ZipFile(path) as archive, archive.open(f"{path.stem}.txt") as file:
+        for line in file:
+            fields = line.split(b"\t", 7)
+            if fields[6] != b"P":
+                continue
+            timezone = fields[7].rsplit(b"\t", 2)[1]
+            if timezone:
+                yield int(fields[0]), timezone.decode("ascii")
 
 
 def make_starter(directory):
@@ -125,17 +137,21 @@ def store_catalog(countries, rows, report=None):
     count = 0
     while batch := list(islice(pending, 5000)):
         places = []
-        for place_id, code, name, native, ascii_name, region, population in batch:
+        for place_id, code, name, native, ascii_name, region, population, timezone in batch:
             key = search_key(name)
             local = search_key(native) if native != name else key
             places.append(Place(
                 geonames_id=int(place_id), country_id=code, name=name,
                 local_name=native if native != name else "", region=region, population=int(population),
                 name_key=key, local_key=local, ascii_key=search_key(ascii_name) if ascii_name != native else local,
+                timezone_name=timezone or None,
             ))
         Place.objects.bulk_create(
             places, update_conflicts=True, unique_fields=["geonames_id"],
-            update_fields=["country", "name", "local_name", "region", "population", "name_key", "local_key", "ascii_key"],
+            update_fields=[
+                "country", "name", "local_name", "region", "population", "name_key", "local_key", "ascii_key",
+                "timezone_name",
+            ],
         )
         count += len(places)
         if report and count % 250000 == 0:

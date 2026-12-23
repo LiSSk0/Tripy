@@ -1,4 +1,5 @@
-<div class="place-finder" data-place-finder data-search-url="{% url 'place_search' %}" {% if widget.missing %}data-missing{% endif %}>
+<div class="place-finder" data-place-finder data-timezone="{{ widget.timezone_name|default_if_none:'' }}"
+  data-search-url="{% url 'place_search' %}" {% if widget.missing %}data-missing{% endif %}>
   <input type="hidden" name="{{ widget.name }}" id="{{ widget.attrs.id }}" value="{{ widget.value|default_if_none:'' }}" data-place-id>
   <input type="search" id="{{ widget.attrs.id }}_search" value="{{ widget.selected }}" placeholder="Введите название места"
     autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false"

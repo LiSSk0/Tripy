@@ -1,5 +1,12 @@
 "use strict";
 
+for (const form of document.querySelectorAll("[data-restore-form]")) {
+  form.addEventListener("submit", () => {
+    form.querySelector('button[type="submit"]').disabled = true;
+    form.querySelector("[data-restore-status]").hidden = false;
+  });
+}
+
 for (const form of document.querySelectorAll("[data-filter-form]")) {
   for (const select of form.querySelectorAll("select")) {
     select.addEventListener("change", () => form.requestSubmit());

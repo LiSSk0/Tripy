@@ -18,10 +18,11 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .backups import BackupDownload, BackupError
 from .forms import (
-    MAX_PHOTOS, ExpenseForm, PlaceForm, StepForm, TripForm, file_asset, place_label, sorted_countries,
+    MAX_PHOTOS, ExpenseForm, PlaceForm, RestoreForm, StepForm, TripForm, file_asset, place_label, sorted_countries,
 )
 from .geo import STARTER, places_for_query, search_key
 from .models import Asset, Country, Expense, Place, Step, Trip
+from .restore import restore_backup
 
 SORTS = {
     "new": "Сначала новые",
@@ -92,6 +93,20 @@ def download_backup(request):
     except (BackupError, OSError):
         messages.error(request, "Не удалось подготовить резервную копию. Попробуйте ещё раз.")
         return redirect("index")
+
+
+@require_http_methods(["GET", "POST"])
+def restore_backup_view(request):
+    form = RestoreForm(request.POST, request.FILES) if request.method == "POST" else RestoreForm()
+    if request.method == "POST" and form.is_valid():
+        try:
+            recovery = restore_backup(form.cleaned_data["snapshot"])
+        except BackupError as error:
+            form.add_error("snapshot", str(error))
+        else:
+            messages.success(request, f"Данные восстановлены. Предыдущая база сохранена в backups/{recovery.name}.")
+            return redirect("index")
+    return render(request, "tripy/restore.html", {"form": form, "nav": "trips"})
 
 
 @require_http_methods(["GET", "POST"])

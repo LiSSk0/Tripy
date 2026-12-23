@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from babel.dates import get_timezone_location
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db.models import Q
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pillow_heif import register_heif_opener
@@ -19,6 +20,15 @@ register_heif_opener()
 MAX_PHOTOS = 5
 MAX_FILE_SIZE = 12 * 1024 * 1024
 PHOTO_TYPES = ".jpg,.jpeg,.png,.webp,.heic,.heif"
+
+
+class RestoreForm(forms.Form):
+    snapshot = forms.FileField(
+        label="Файл резервной копии",
+        widget=forms.ClearableFileInput(attrs={"accept": ".sqlite3"}),
+        validators=[FileExtensionValidator(["sqlite3"])],
+    )
+    confirmed = forms.BooleanField(label="Подтверждаю замену текущих данных")
 
 
 class DateInput(forms.DateInput):

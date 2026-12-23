@@ -6,6 +6,7 @@ from . import views
 urlpatterns = [
     path("", views.index, name="index"),
     path("backup/download/", views.download_backup, name="backup_download"),
+    path("backup/restore/", views.restore_backup_view, name="backup_restore"),
     path("trips/new/", views.trip_edit, name="trip_add"),
     path("trips/<int:trip_id>/", views.trip_detail, name="trip"),
     path("trips/<int:trip_id>/edit/", views.trip_edit, name="trip_edit"),

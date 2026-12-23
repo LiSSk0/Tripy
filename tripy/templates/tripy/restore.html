@@ -1,0 +1,24 @@
+{% extends "tripy/base.html" %}
+{% load tripy_ui %}
+{% block title %}Восстановление · Tripy{% endblock %}
+{% block page_class %}narrow-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'index' %}">{% icon "arrow-left" %} К поездкам</a>
+<header class="page-heading">
+  <h1>Восстановить из резервной копии</h1>
+  <p>Выберите скачанный файл <code>.sqlite3</code>. Tripy вернёт состояние на момент создания копии, включая поездки, фото и билеты.</p>
+</header>
+<form class="panel edit-form" method="post" enctype="multipart/form-data" data-restore-form>
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% include "tripy/field.html" with field=form.snapshot field_icon="upload" %}
+  <p class="restore-note">Текущая база будет заменена. Перед заменой Tripy сохранит её копию в папке <code>backups</code>.</p>
+  <label class="checkbox-label">{{ form.confirmed }} {{ form.confirmed.label }}</label>
+  {{ form.confirmed.errors }}
+  <div class="form-actions">
+    <button class="button primary" type="submit">{% icon "upload" %} Восстановить</button>
+    <a class="button subtle" href="{% url 'index' %}">Отмена</a>
+  </div>
+  <p class="field-help" role="status" data-restore-status hidden>Проверяем файл и восстанавливаем данные. Оставьте страницу открытой.</p>
+</form>
+{% endblock %}

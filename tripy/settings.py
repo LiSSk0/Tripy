@@ -11,6 +11,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "tripy.restore.serialize_writes",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -25,6 +26,7 @@ TEMPLATES = [{
 
 database_path = Path(os.getenv("TRIPY_DB_PATH", BASE_DIR / "data" / "tripy.sqlite3"))
 database_path.parent.mkdir(parents=True, exist_ok=True)
+BACKUP_DIR = BASE_DIR / "backups"
 DATABASES = {"default": {
     "ENGINE": "django.db.backends.sqlite3",
     "NAME": database_path,

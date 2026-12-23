@@ -13,6 +13,7 @@
       {% csrf_token %}
       <button class="button" type="submit">{% icon "download" %} Скачать резервную копию</button>
     </form>
+    <a class="button" href="{% url 'backup_restore' %}">{% icon "upload" %} Восстановить из резервной копии</a>
   </div>
 </header>
 

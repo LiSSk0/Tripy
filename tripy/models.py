@@ -11,6 +11,7 @@ class Country(models.Model):
     code = models.CharField(max_length=2, primary_key=True)
     name = models.CharField(max_length=150)
     name_en = models.CharField(max_length=150)
+    is_home = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -27,6 +28,7 @@ class Place(models.Model):
     geonames_id = models.PositiveIntegerField(unique=True, null=True, blank=True)
     population = models.PositiveBigIntegerField(default=0)
     timezone_name = models.CharField("Часовой пояс", max_length=64, null=True, blank=True)
+    gmt_offset = models.SmallIntegerField("Часовой пояс GMT", null=True, blank=True)
 
     class Meta:
         indexes = [models.Index(fields=["-population", "id"], name="place_popularity_idx")]
@@ -81,8 +83,6 @@ class Step(models.Model):
     arrival_time = models.TimeField("Время прибытия", null=True, blank=True)
     departure_offset = models.SmallIntegerField(default=0)
     arrival_offset = models.SmallIntegerField(default=0)
-    departure_offset_manual = models.BooleanField(default=True)
-    arrival_offset_manual = models.BooleanField(default=True)
     arrival = models.DateField("Начало пребывания", null=True, blank=True)
     leaving = models.DateField("Конец пребывания", null=True, blank=True)
     note = models.TextField("Заметка", blank=True)
@@ -106,9 +106,8 @@ class Step(models.Model):
             ),
             models.CheckConstraint(
                 condition=Q(departure_time__isnull=True, transfer_arrival__isnull=True, arrival_time__isnull=True)
-                | (~Q(transport="") & Q(departure__isnull=False, departure_time__isnull=False,
-                                         transfer_arrival__isnull=False, arrival_time__isnull=False)),
-                name="complete_transfer_clock",
+                | (~Q(transport="") & Q(departure__isnull=False, transfer_arrival__isnull=False)),
+                name="transfer_has_dates",
             ),
             models.CheckConstraint(
                 condition=Q(transfer_arrival__isnull=True) | Q(has_visit=False)

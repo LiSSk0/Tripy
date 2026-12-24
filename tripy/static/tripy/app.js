@@ -62,56 +62,11 @@ for (const form of document.querySelectorAll("[data-filter-form]")) {
   }
 }
 
-for (const form of document.querySelectorAll("[data-step-form]")) {
-  const picker = form.querySelector("[data-transport-picker]");
-  const transportFields = form.querySelectorAll('[data-field="transport-only"]');
-  const transferDates = form.querySelector("[data-transfer-dates]");
-  const transferArrival = form.querySelector("#id_transfer_arrival");
-  const stayStart = form.querySelector("#id_arrival");
-  const stayEnd = form.querySelector("#id_leaving");
-  const timezonePair = form.querySelector("[data-timezone-pair]");
-  const offsets = [form.querySelector("#id_departure_offset"), form.querySelector("#id_arrival_offset")];
-  function showTimezones() {
-    const zones = ["origin", "destination"].map((field, index) => {
-      const offset = offsets[index];
-      return offset.value ? offset.selectedOptions[0].textContent
-        : form.querySelector(`#id_${field}`).closest("[data-place-finder]").dataset.timezone;
-    });
-    timezonePair.textContent = zones.filter(Boolean).join(" → ");
-    timezonePair.hidden = !zones.some(Boolean);
-  }
-  function syncStay() {
-    if (!stayStart) return;
-    const hasTransfer = Boolean(picker.querySelector("input:checked")?.value);
-    if (hasTransfer) stayStart.value = transferArrival.value;
-    stayStart.readOnly = hasTransfer;
-    stayStart.required = !hasTransfer;
-    stayEnd.min = stayStart.value;
-  }
-
-  function showTransportFields() {
-    const transport = picker.querySelector("input:checked")?.value;
-    for (const field of transportFields) {
-      const hasError = field.matches(".field-invalid") || field.querySelector(".field-invalid");
-      field.hidden = !transport && !hasError;
-      for (const input of field.querySelectorAll("input, select")) {
-        input.disabled = field.hidden;
-      }
-    }
-    for (const input of transferDates.querySelectorAll("input")) {
-      input.required = Boolean(transport);
-    }
-    form.querySelector("#id_origin_search").setAttribute("aria-required", String(Boolean(transport)));
-    syncStay();
-  }
-  picker.addEventListener("change", showTransportFields);
-  transferArrival.addEventListener("input", syncStay);
-  stayStart?.addEventListener("input", syncStay);
-  form.addEventListener("placechange", showTimezones);
-  offsets.forEach(offset => offset.addEventListener("change", showTimezones));
-  showTransportFields();
-  showTimezones();
-}
+document.addEventListener("click", event => {
+  const field = event.target.closest('input[type="date"]');
+  if (!field || field.readOnly || field.disabled || !field.showPicker) return;
+  try { field.showPicker(); } catch { /* The browser still offers its native date control. */ }
+});
 
 for (const budget of document.querySelectorAll("[data-budget]")) {
   const rows = budget.querySelector("[data-budget-rows]");
@@ -259,14 +214,15 @@ for (const finder of document.querySelectorAll("[data-place-finder]")) {
   function select(index) {
     const place = matches[index];
     value.value = place.id;
-    input.value = place.label;
-    setTimezone(place.timezone);
+    input.value = place.name;
+    input.title = place.label;
+    setTimezone(place.gmt_offset);
     report();
     close();
   }
 
-  function setTimezone(timezone) {
-    finder.dataset.timezone = timezone || "";
+  function setTimezone(offset) {
+    finder.dataset.gmtOffset = offset ?? "";
     finder.dispatchEvent(new Event("placechange", { bubbles: true }));
   }
 
@@ -309,6 +265,7 @@ for (const finder of document.querySelectorAll("[data-place-finder]")) {
 
   input.addEventListener("input", () => {
     value.value = "";
+    input.removeAttribute("title");
     setTimezone("");
     schedule();
   });

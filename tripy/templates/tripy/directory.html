@@ -27,6 +27,37 @@
   {% if query or country or custom %}<a class="text-link clear-filter" href="{% url 'directory' %}">Сбросить</a>{% endif %}
 </form>
 
+<details class="panel home-countries" id="home-countries" {% if home_countries %}open{% endif %}>
+  <summary>{% icon "map-pin" %} Страны проживания</summary>
+  <div class="home-countries-inner">
+    {% if home_countries %}
+      <ul class="home-country-list">
+        {% for item in home_countries %}
+          <li>
+            <form method="post" action="{% url 'set_home_country' %}">
+              {% csrf_token %}
+              <input type="hidden" name="code" value="{{ item.code }}">
+              <span>{{ item.name }}</span>
+              <button type="submit" name="action" value="remove" aria-label="Убрать {{ item.name }}" title="Убрать">{% icon "close" %}</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <form class="home-country-form" method="post" action="{% url 'set_home_country' %}">
+      {% csrf_token %}
+      <div class="field">
+        <label class="sr-only" for="home-country-select">Страна проживания</label>
+        <select id="home-country-select" name="code" required>
+          <option value="">Выберите страну</option>
+          {% for item in countries %}{% if not item.is_home %}<option value="{{ item.code }}">{{ item.name }}</option>{% endif %}{% endfor %}
+        </select>
+      </div>
+      <button class="button" type="submit">{% icon "plus" %} Добавить</button>
+    </form>
+  </div>
+</details>
+
 {% if places %}
   <div class="panel directory-results">
     <table class="directory-table" aria-label="Населённые пункты">

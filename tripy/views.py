@@ -19,7 +19,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .backups import BackupDownload, BackupError, export_status, start_export, take_export
 from .forms import (
-    MAX_PHOTOS, ExpenseForm, PlaceForm, RestoreForm, StepForm, TripForm, file_asset, place_label, sorted_countries,
+    MAX_PHOTOS, ExpenseForm, PlaceForm, RestoreForm, StepForm, TripForm, file_asset, place_label, place_offset,
+    sorted_countries,
 )
 from .geo import STARTER, places_for_query, search_key
 from .models import Asset, Country, Expense, Place, Step, Trip
@@ -54,11 +55,11 @@ def with_cover(queryset):
 
 def set_period(trip):
     starts = [day for day in (trip.first_departure, trip.first_transfer_arrival, trip.first_arrival) if day]
-    trip.start = trip.start_date or min(starts, default=None)
+    trip.start = min(starts, default=trip.start_date)
     ends = [day for day in (
         trip.start, trip.last_departure, trip.last_transfer_arrival, trip.last_arrival, trip.last_leaving,
     ) if day]
-    trip.end = trip.end_date or max(ends, default=None)
+    trip.end = max(ends, default=None) if starts else (trip.end_date or trip.start)
     return trip
 
 
@@ -141,28 +142,19 @@ def restore_backup_view(request):
 
 @require_http_methods(["GET", "POST"])
 def trip_edit(request, trip_id=None):
-    trip = set_period(get_object_or_404(dated_trips(), pk=trip_id)) if trip_id else None
-    initial = {"start_date": trip.start, "end_date": trip.end} if trip else {}
+    trip = get_object_or_404(Trip, pk=trip_id) if trip_id else None
     form = TripForm(request.POST, request.FILES, instance=trip) if request.method == "POST" else TripForm(
-        instance=trip, initial=initial,
+        instance=trip,
     )
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():
-            if trip:
-                locked = get_object_or_404(Trip.objects.select_for_update(), pk=trip_id)
-                dates = [day for step in locked.steps.all() for day in step.route_dates]
-                if dates and min(dates) < form.cleaned_data["start_date"]:
-                    form.add_error("start_date", "Дата начала поездки должна включать первые даты маршрута.")
-                if dates and max(dates) > form.cleaned_data["end_date"]:
-                    form.add_error("end_date", "Дата конца поездки должна включать последние даты маршрута.")
-            if not form.errors:
-                saved = form.save()
-                if cover := form.cleaned_data["cover"]:
-                    Asset.objects.filter(trip=saved, kind=Asset.Kind.COVER).delete()
-                    cover.trip, cover.kind = saved, Asset.Kind.COVER
-                    cover.save()
-                messages.success(request, "Поездка сохранена.")
-                return redirect("trip", trip_id=saved.pk)
+            saved = form.save()
+            if cover := form.cleaned_data["cover"]:
+                Asset.objects.filter(trip=saved, kind=Asset.Kind.COVER).delete()
+                cover.trip, cover.kind = saved, Asset.Kind.COVER
+                cover.save()
+            messages.success(request, "Поездка сохранена.")
+            return redirect("trip", trip_id=saved.pk)
     return render(request, "tripy/trip_form.html", {"trip": trip, "form": form, "nav": "trips"})
 
 
@@ -196,9 +188,6 @@ def starts_before_end(previous, current):
 
 
 def schedule_error(trip, step):
-    if any((trip.start_date and day < trip.start_date) or (trip.end_date and day > trip.end_date)
-           for day in step.route_dates):
-        return "Все даты маршрута должны попадать в даты поездки."
     previous = next((p for p in trip.steps.filter(position__lt=step.position).order_by("-position") if p.route_dates), None)
     following = next((p for p in trip.steps.filter(position__gt=step.position) if p.route_dates), None)
     if previous and starts_before_end(previous, step):
@@ -244,12 +233,12 @@ def step_edit(request, trip_id, step_id=None, *, has_visit=True):
                     for asset in assets:
                         asset.step = step_saved
                     Asset.objects.bulk_create(assets)
-                    messages.success(request, "Остановка сохранена." if has_visit else "Переезд сохранён.")
+                    messages.success(request, "Остановка сохранена." if step_saved.has_visit else "Переезд сохранён.")
                     return redirect(f'{reverse("trip", args=[trip_id])}#step-{step_saved.pk}')
     else:
         form = StepForm(previous=trip.steps.last(), **kwargs)
     return render(request, "tripy/step_form.html", {
-        "trip": trip, "step": step, "form": form, "has_visit": has_visit, "nav": "trips",
+        "trip": trip, "step": step, "form": form, "has_visit": form.instance.has_visit, "nav": "trips",
     })
 
 
@@ -328,7 +317,7 @@ def place_search(request):
     query = request.GET.get("q", "").strip()[:150]
     results = ranked_places(query)[:12] if len(search_key(query)) >= 2 else []
     return JsonResponse({"places": [
-        {"id": item.pk, "label": place_label(item), "name": item.name, "timezone": item.timezone_name}
+        {"id": item.pk, "label": place_label(item), "name": item.name, "gmt_offset": place_offset(item)}
         for item in results
     ]})
 
@@ -353,6 +342,7 @@ def directory(request):
     filters = {name: value for name, value in (("q", query), ("country", country), ("custom", "1" if custom else "")) if value}
     return render(request, "tripy/directory.html", {
         "places": rows[:limit], "countries": sorted_countries(), "country": country, "query": query, "custom": custom,
+        "home_countries": sorted_countries().filter(is_home=True),
         "page": page, "next_url": urlencode({**filters, "page": page + 1}) if len(rows) > limit else "",
         "previous_url": urlencode({**filters, "page": page - 1}) if page > 1 else "", "nav": "directory",
     })
@@ -382,6 +372,14 @@ def world_map():
     return json.loads((STARTER / "world-map.json").read_text(encoding="utf-8"))
 
 
+@require_POST
+def set_home_country(request):
+    country = get_object_or_404(Country, pk=request.POST.get("code"))
+    country.is_home = request.POST.get("action") != "remove"
+    country.save(update_fields=["is_home"])
+    return redirect(f'{reverse("directory")}#home-countries')
+
+
 @require_GET
 def statistics(request):
     trips = [set_period(trip) for trip in dated_trips()]
@@ -390,8 +388,10 @@ def statistics(request):
         count=Count("trip_id", distinct=True),
     ).order_by("-count", "destination__country__name"))
     visit_counts = {country["destination__country_id"]: country["count"] for country in countries}
+    home_codes = set(Country.objects.filter(is_home=True).values_list("code", flat=True))
     map_regions = [
-        dict(region, visited=region["code"] in visit_counts, visits=visit_counts.get(region["code"], 0))
+        dict(region, visited=region["code"] in visit_counts, visits=visit_counts.get(region["code"], 0),
+             home=region["code"] in home_codes)
         for region in world_map()
     ]
     city_count = visits.values("destination_id").distinct().count()

@@ -1,7 +1,9 @@
-<div class="place-finder" data-place-finder data-timezone="{{ widget.timezone_name|default_if_none:'' }}"
+{% load l10n %}
+<div class="place-finder" data-place-finder data-gmt-offset="{{ widget.gmt_offset|default_if_none:''|unlocalize }}"
   data-search-url="{% url 'place_search' %}" {% if widget.missing %}data-missing{% endif %}>
   <input type="hidden" name="{{ widget.name }}" id="{{ widget.attrs.id }}" value="{{ widget.value|default_if_none:'' }}" data-place-id>
   <input type="search" id="{{ widget.attrs.id }}_search" value="{{ widget.selected }}" placeholder="Введите название места"
+    {% if widget.full_label %}title="{{ widget.full_label }}"{% endif %}
     autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false"
     aria-controls="{{ widget.attrs.id }}_options" {% if widget.attrs.required %}aria-required="true"{% endif %}
     {% if widget.invalid %}aria-invalid="true" aria-describedby="{{ widget.attrs.id }}_error"{% endif %} data-place-query>

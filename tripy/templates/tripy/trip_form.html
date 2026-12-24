@@ -8,17 +8,12 @@
 </a>
 <header class="page-heading">
   <h1>{% if trip %}Редактировать поездку{% else %}Новая поездка{% endif %}</h1>
-  <p>Укажите период, в который входят все переезды и остановки.</p>
 </header>
 <form class="panel edit-form" method="post" enctype="multipart/form-data">
   {% csrf_token %}
   {{ form.non_field_errors }}
   {% include "tripy/field.html" with field=form.title %}
   {% include "tripy/field.html" with field=form.description %}
-  <div class="field-grid">
-    {% include "tripy/field.html" with field=form.start_date %}
-    {% include "tripy/field.html" with field=form.end_date %}
-  </div>
   {% include "tripy/field.html" with field=form.cover %}
   <div class="form-actions">
     <button class="button primary" type="submit">{% icon "check" %} Сохранить</button>

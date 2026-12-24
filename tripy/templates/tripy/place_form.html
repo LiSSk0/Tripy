@@ -13,7 +13,7 @@
   {% include "tripy/field.html" with field=form.country %}
   {% include "tripy/field.html" with field=form.name %}
   {% include "tripy/field.html" with field=form.region %}
-  {% include "tripy/field.html" with field=form.timezone_name field_icon="clock" %}
+  {% include "tripy/field.html" with field=form.gmt_offset field_icon="clock" %}
   <div class="form-actions">
     <button class="button primary" type="submit">{% icon "check" %} Сохранить</button>
     <a class="button subtle" href="{% url 'directory' %}">Отмена</a>

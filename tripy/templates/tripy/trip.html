@@ -61,7 +61,7 @@
 
   <section class="route" id="route">
     <div class="section-title">
-      <h2>{% icon "route" %} План поездки</h2>
+      <h2>{% icon "route" %} Маршрут поездки</h2>
     </div>
     {% if steps %}
       <ol class="timeline">
@@ -78,8 +78,10 @@
                         {% if step.departure %}
                           <span>{% icon "calendar" %} {{ step.departure|date_span }}{% if step.departure_time %}, {{ step.departure_time|time:"H:i" }}{% endif %}</span>
                         {% endif %}
-                        {% if step.transfer_arrival %}
-                          <span>{% icon "arrow-right" %}{% if step.transfer_arrival != step.departure %} {{ step.transfer_arrival|date_span }},{% endif %} {{ step.arrival_time|time:"H:i" }}</span>
+                        {% if step.transfer_arrival and step.transfer_arrival != step.departure or step.arrival_time %}
+                          <span>{% icon "arrow-right" %}{% if step.transfer_arrival != step.departure %} {{ step.transfer_arrival|date_span }}{% if step.arrival_time %},{% endif %}{% endif %}{% if step.arrival_time %} {{ step.arrival_time|time:"H:i" }}{% endif %}</span>
+                        {% endif %}
+                        {% if step.travel_minutes is not None %}
                           <span class="transfer-duration">{% icon "clock" %} {{ step.travel_minutes|travel_duration }}</span>
                         {% endif %}
                       </p>

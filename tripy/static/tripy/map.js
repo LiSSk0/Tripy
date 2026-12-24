@@ -41,7 +41,8 @@ for (const map of document.querySelectorAll("[data-trip-map]")) {
       active.setAttribute("data-map-active", "");
       const count = Number(region.dataset.visits);
       label.textContent = region.dataset.name;
-      visits.textContent = `${count.toLocaleString("ru-RU")} ${visitWords[plural.select(count)]}`;
+      const stay = "home" in region.dataset ? "Страна проживания · " : "";
+      visits.textContent = `${stay}${count.toLocaleString("ru-RU")} ${visitWords[plural.select(count)]}`;
       tooltip.hidden = false;
     }
     const bounds = viewport.getBoundingClientRect();

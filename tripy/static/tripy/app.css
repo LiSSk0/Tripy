@@ -283,9 +283,6 @@ button { cursor: pointer; }
 .field-invalid :is(input:not([type="hidden"]), select, textarea) { border-color: var(--danger); }
 .required-mark { color: var(--green); }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.form-section { display: grid; gap: 16px; margin-top: 4px; padding-top: 17px; border-top: 1px solid var(--line); }
-.form-section h2 { display: flex; align-items: center; gap: 8px; font-size: 24px; }
-.form-section h2 .icon { color: var(--green); }
 .transfer-timezones { padding: 8px 11px; border: 1px solid var(--line); border-radius: 9px; }
 .transfer-timezones summary { color: var(--green); font-size: 14px; cursor: pointer; }
 .timezone-pair { margin-left: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -472,6 +469,17 @@ button { cursor: pointer; }
 .own-label { display: inline-block; font-size: 12px; margin-left: 5px; background: var(--sage); border-radius: 4px; padding: 1px 5px; color: var(--green); }
 .own-label .icon { width: 12px; height: 12px; }
 .own-label:hover { background: var(--fern); }
+.home-countries { padding: 12px 15px; margin-bottom: 15px; background: #f5f7ed; }
+.home-countries summary { cursor: pointer; color: var(--green-dark); font-weight: 600; }
+.home-countries summary .icon { width: 17px; height: 17px; margin-right: 4px; }
+.home-countries-inner { display: grid; gap: 10px; margin-top: 12px; }
+.home-country-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.home-country-list form { display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 7px; background: #e7edd6; font-size: 14px; }
+.home-country-list button { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 5px; color: var(--green); background: transparent; }
+.home-country-list button:hover { background: #d7e4c6; }
+.home-country-list button .icon { width: 15px; height: 15px; }
+.home-country-form { display: flex; gap: 8px; max-width: 475px; }
+.home-country-form .field { flex: 1; }
 .pagination { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 16px; font-size: 14px; }
 .attribution { margin-top: 19px; color: var(--muted); font-size: 13px; }
 .attribution a { text-decoration: underline; text-underline-offset: 3px; }
@@ -503,6 +511,8 @@ button { cursor: pointer; }
 .world-map .visited { fill: #31749e; }
 .world-map [data-map-active] { fill: #77aac5; }
 .world-map .visited[data-map-active] { fill: #174e74; }
+.world-map .home { fill: #749447; }
+.world-map .home[data-map-active] { fill: #54702c; }
 .map-tooltip {
   position: absolute;
   z-index: 1;
@@ -523,6 +533,7 @@ button { cursor: pointer; }
 .map-legend span { display: inline-flex; gap: 6px; align-items: center; }
 .map-key { width: 11px; height: 11px; border-radius: 3px; background: #aacde0; }
 .map-key-visited { background: #31749e; }
+.map-key-home { background: #749447; }
 .months-statistics .split-row { align-items: start; }
 .months-statistics { background: #f9fbf5; }
 .months-statistics .field-help { margin-top: -6px; }

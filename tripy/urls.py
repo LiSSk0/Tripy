@@ -27,6 +27,7 @@ urlpatterns = [
     path("places/new/", views.place_add, name="place_add"),
     path("places/<int:place_id>/edit/", views.place_add, name="place_edit"),
     path("places/search/", views.place_search, name="place_search"),
+    path("places/home/", views.set_home_country, name="set_home_country"),
     path("statistics/", views.statistics, name="statistics"),
     path("static/<path:path>", serve_static, {"insecure": True}),
 ]

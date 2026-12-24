@@ -7,8 +7,9 @@
   <meta name="theme-color" content="#f7f6f1">
   <title>{% block title %}Tripy{% endblock %}</title>
   <link rel="icon" href="{% static 'tripy/favicon.svg' %}" type="image/svg+xml">
-  <link rel="stylesheet" href="{% static 'tripy/app.css' %}">
-  <script defer src="{% static 'tripy/app.js' %}"></script>
+  <link rel="stylesheet" href="{% static 'tripy/app.css' %}?v=2">
+  <script defer src="{% static 'tripy/app.js' %}?v=2"></script>
+  {% block page_assets %}{% endblock %}
 </head>
 <body>
   <a class="skip-link" href="#main">К содержанию</a>

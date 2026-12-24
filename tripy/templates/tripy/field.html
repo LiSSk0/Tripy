@@ -1,6 +1,6 @@
 {% load tripy_ui %}
 <div class="field {% if field.errors %}field-invalid{% endif %}" {% if field_name %}data-field="{{ field_name }}"{% endif %}>
-  <label for="{{ field.id_for_label }}">{% if field_icon %}{% icon field_icon %} {% endif %}{{ field.label }}{% if field.field.required or required_mark %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
+  <label for="{{ field.id_for_label }}"{% if hide_label %} class="sr-only"{% endif %}>{% if field_icon %}{% icon field_icon %} {% endif %}{{ field_label|default:field.label }}{% if field.field.required or required_mark %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
   {{ field }}
   {% if field.help_text %}<p class="field-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
   {{ field.errors }}

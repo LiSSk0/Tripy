@@ -4,7 +4,6 @@
 {% block content %}
 <header class="page-heading">
   <h1>Статистика</h1>
-  <p>География и история ваших поездок</p>
 </header>
 
 <div class="metric-grid">
@@ -27,18 +26,17 @@
       </div>
     </div>
     <div class="world-map" data-map-viewport>
-      <svg viewBox="0 0 1000 480" role="img" aria-labelledby="world-map-description" data-map-svg>
-        <title id="world-map-description">Карта мира. Посещённые страны показаны тёмно-синим цветом.</title>
+      <svg viewBox="0 0 1000 480" role="img" aria-labelledby="world-map-title" data-map-svg>
         {% for region in map_regions %}
           {% if region.path %}
-            <path class="{% if region.visited %}visited{% endif %}" data-country="{{ region.code }}" d="{{ region.path }}"
-              data-map-region data-name="{{ region.name }}" data-visits="{{ region.visits|unlocalize }}"/>
+            <path class="{% if region.home %}home{% elif region.visited %}visited{% endif %}" data-country="{{ region.code }}" d="{{ region.path }}"
+              data-map-region data-name="{{ region.name }}" data-visits="{{ region.visits|unlocalize }}"{% if region.home %} data-home{% endif %}/>
           {% endif %}
         {% endfor %}
         {% for region in map_regions %}
-          {% if region.marker and region.visited %}
-            <circle class="visited" data-country="{{ region.code }}" data-map-region
-              data-name="{{ region.name }}" data-visits="{{ region.visits|unlocalize }}"
+          {% if region.marker and region.home or region.marker and region.visited %}
+            <circle class="{% if region.home %}home{% else %}visited{% endif %}" data-country="{{ region.code }}" data-map-region
+              data-name="{{ region.name }}" data-visits="{{ region.visits|unlocalize }}"{% if region.home %} data-home{% endif %}
               cx="{{ region.marker.0|unlocalize }}" cy="{{ region.marker.1|unlocalize }}" r="3.3"/>
           {% endif %}
         {% endfor %}
@@ -49,6 +47,7 @@
     </div>
     <div class="map-legend">
       <span><i class="map-key map-key-visited"></i> Посещено</span>
+      <span><i class="map-key map-key-home"></i> Страны проживания</span>
       <span><i class="map-key"></i> Остальные страны</span>
     </div>
   </section>

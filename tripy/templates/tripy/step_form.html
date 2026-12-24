@@ -1,69 +1,97 @@
 {% extends "tripy/base.html" %}
-{% load tripy_ui %}
+{% load static tripy_ui %}
 {% block title %}{% if has_visit %}Остановка{% else %}Переезд{% endif %} · Tripy{% endblock %}
-{% block page_class %}narrow-page{% endblock %}
+{% block page_class %}step-page{% endblock %}
+{% block page_assets %}
+  <link rel="stylesheet" href="{% static 'tripy/step-editor.css' %}">
+  <script defer src="{% static 'tripy/step-editor.js' %}"></script>
+{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'trip' trip.pk %}{% if step %}#step-{{ step.pk }}{% else %}#route{% endif %}">{% icon "arrow-left" %} {{ trip.title }}</a>
 <header class="page-heading">
-  <h1>
+  <h1 {% if not step %}data-step-title{% endif %}>
     {% if step %}{% if has_visit %}Редактировать остановку{% else %}Редактировать переезд{% endif %}
     {% else %}{% if has_visit %}Добавить остановку{% else %}Добавить переезд{% endif %}{% endif %}
   </h1>
 </header>
-<form class="panel edit-form" method="post" enctype="multipart/form-data" data-step-form>
+<form class="step-editor" method="post" enctype="multipart/form-data" data-step-form data-has-visit="{{ has_visit|yesno:'true,false' }}">
   {% csrf_token %}
   {{ form.non_field_errors }}
-  <fieldset class="transport-picker" data-transport-picker>
-    <legend>{{ form.transport.label }}{% if form.transport.field.required %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</legend>
-    <div class="transport-options">
-      {% for option in form.transport %}
-        <label class="transport-option" data-transport="{{ option.data.value }}">
-          {{ option.tag }}
-          <span class="transport-option-face">
-            <span class="transport-icon">
-              {% if option.data.value %}{% icon option.data.value %}{% else %}{% icon "map-pin" %}{% endif %}
-            </span>
-            <span>{{ option.choice_label }}</span>
-          </span>
-        </label>
+  {% if form.step_kind %}
+    <fieldset class="step-mode" data-step-mode>
+      <legend class="sr-only">Тип этапа</legend>
+      {% for option in form.step_kind %}
+        <label>{{ option.tag }}<span>{{ option.choice_label }}</span></label>
       {% endfor %}
-    </div>
-    {{ form.transport.errors }}
-  </fieldset>
-  <div class="field-grid">
-    {% include "tripy/field.html" with field=form.origin field_name="transport-only" required_mark=True %}
-    {% include "tripy/field.html" with field=form.destination %}
-  </div>
-  <p class="field-help"><a href="{% url 'place_add' %}" target="_blank" rel="noopener" class="text-link">Добавить место в справочник {% icon "arrow-up-right" %}</a></p>
-  <div class="field-grid" data-field="transport-only" data-transfer-dates>
-    {% include "tripy/field.html" with field=form.departure field_icon="calendar" required_mark=True %}
-    {% include "tripy/field.html" with field=form.departure_time field_icon="clock" required_mark=True %}
-    {% include "tripy/field.html" with field=form.transfer_arrival field_icon="calendar" required_mark=True %}
-    {% include "tripy/field.html" with field=form.arrival_time field_icon="clock" required_mark=True %}
-  </div>
-  <details class="transfer-timezones" data-field="transport-only"
-    {% if form.departure_offset.errors or form.arrival_offset.errors %}open{% endif %}>
-    <summary>Часовые пояса <small class="timezone-pair" data-timezone-pair hidden></small></summary>
-    <p class="field-help">Tripy учитывает часовой пояс каждого места и перевод часов на выбранную дату. При необходимости укажите смещение UTC вручную.</p>
-    <div class="field-grid">
-      {% include "tripy/field.html" with field=form.departure_offset %}
-      {% include "tripy/field.html" with field=form.arrival_offset %}
-    </div>
-  </details>
-  {% include "tripy/field.html" with field=form.ticket field_name="transport-only" field_icon="ticket" %}
-
-  {% if has_visit %}
-  <div class="form-section">
-    <h2>{% icon "map-pin" %} Пребывание</h2>
-    <div class="field-grid">
-      {% include "tripy/field.html" with field=form.arrival required_mark=True %}
-      {% include "tripy/field.html" with field=form.leaving %}
-    </div>
-    {% include "tripy/field.html" with field=form.note %}
-    {% include "tripy/field.html" with field=form.photos field_icon="photo" %}
-    {% include "tripy/field.html" with field=form.documents field_icon="paperclip" %}
-  </div>
+      {{ form.step_kind.errors }}
+    </fieldset>
   {% endif %}
+  <div class="step-columns">
+    <div class="step-column">
+      <section class="panel step-panel">
+        <h2>{% icon "route" %} Переезд</h2>
+        <fieldset class="transport-picker" data-transport-picker>
+          <legend class="sr-only">{{ form.transport.label }}</legend>
+          <div class="transport-options">
+            {% for option in form.transport %}
+              <label class="transport-option" data-transport="{{ option.data.value }}">
+                {{ option.tag }}
+                <span class="transport-option-face">
+                  <span class="transport-icon">
+                    {% if option.data.value %}{% icon option.data.value %}{% else %}{% icon "map-pin" %}{% endif %}
+                  </span>
+                  <span>{{ option.choice_label }}</span>
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+          {{ form.transport.errors }}
+        </fieldset>
+        <div class="step-places">
+          {% include "tripy/field.html" with field=form.origin field_name="transport-only" required_mark=True %}
+          {% include "tripy/field.html" with field=form.destination field_label="Куда" %}
+        </div>
+        <p class="field-help"><a href="{% url 'place_add' %}" target="_blank" rel="noopener" class="text-link">Добавить место в справочник {% icon "arrow-up-right" %}</a></p>
+        <div class="step-clocks" data-field="transport-only" data-transfer-dates>
+          <div class="step-clock">
+            {% include "tripy/field.html" with field=form.departure field_label="Отправление" required_mark=True %}
+            {% include "tripy/field.html" with field=form.departure_time hide_label=True %}
+          </div>
+          <div class="step-clock">
+            {% include "tripy/field.html" with field=form.transfer_arrival field_label="Прибытие" required_mark=True %}
+            {% include "tripy/field.html" with field=form.arrival_time hide_label=True %}
+          </div>
+        </div>
+        <details class="transfer-timezones" data-field="transport-only"
+          {% if form.departure_offset.errors or form.arrival_offset.errors %}open{% endif %}>
+          <summary>Часовые пояса <small class="timezone-pair" data-timezone-pair hidden></small></summary>
+          <div class="field-grid">
+            {% include "tripy/field.html" with field=form.departure_offset field_label="При отправлении" %}
+            {% include "tripy/field.html" with field=form.arrival_offset field_label="При прибытии" %}
+          </div>
+        </details>
+      </section>
+      <details class="panel step-extra" data-field="transport-only" {% if form.ticket.errors %}open{% endif %}>
+        <summary>{% icon "ticket" %} Билет или бронирование</summary>
+        {% include "tripy/field.html" with field=form.ticket hide_label=True %}
+      </details>
+    </div>
+    <div class="step-column" data-stay-column {% if not has_visit and step %}hidden{% endif %}>
+      <section class="panel step-panel">
+        <h2>{% icon "map-pin" %} Пребывание</h2>
+        <div class="step-stay-dates">
+          {% include "tripy/field.html" with field=form.arrival field_label="Начало" required_mark=True %}
+          {% include "tripy/field.html" with field=form.leaving field_label="Конец" required_mark=True %}
+        </div>
+        {% include "tripy/field.html" with field=form.note %}
+      </section>
+      <details class="panel step-extra" {% if form.photos.errors or form.documents.errors %}open{% endif %}>
+        <summary>{% icon "photo" %} Фото и файлы</summary>
+        {% include "tripy/field.html" with field=form.photos field_icon="photo" %}
+        {% include "tripy/field.html" with field=form.documents field_icon="paperclip" %}
+      </details>
+    </div>
+  </div>
   <div class="form-actions">
     <button class="button primary" type="submit">{% icon "check" %} Сохранить</button>
     <a class="button subtle" href="{% url 'trip' trip.pk %}#route">Отмена</a>

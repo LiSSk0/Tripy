@@ -1,11 +1,9 @@
 from datetime import datetime, timezone
 from decimal import Decimal
-from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from babel.dates import get_timezone_location
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
@@ -49,8 +47,8 @@ def offset_choices():
     for offset in range(-720, 841, 15):
         hours, minutes = divmod(abs(offset), 60)
         sign = "−" if offset < 0 else "+"
-        yield offset, f"UTC{sign}{hours:02}:{minutes:02}"
-
+        suffix = f":{minutes:02}" if minutes else ""
+        yield offset, f"GMT{sign}{hours}{suffix}"
 
 
 class PlaceInput(forms.HiddenInput):
@@ -63,10 +61,11 @@ class PlaceInput(forms.HiddenInput):
     def get_context(self, name, value, attrs):
         context = super().get_context(name, value, attrs)
         place = Place.objects.select_related("country").filter(pk=value).first() if str(value).isdigit() else None
-        context["widget"]["selected"] = place_label(place) if place else ""
+        context["widget"]["selected"] = place.name if place else ""
+        context["widget"]["full_label"] = place_label(place) if place else ""
         context["widget"]["missing"] = bool(value and not place)
         context["widget"]["invalid"] = context["widget"]["attrs"].get("aria-invalid")
-        context["widget"]["timezone_name"] = place.timezone_name if place else ""
+        context["widget"]["gmt_offset"] = place_offset(place)
         return context
 
 
@@ -74,35 +73,17 @@ def place_label(place):
     return " · ".join(dict.fromkeys(filter(None, (place.name, place.region, place.country.name))))
 
 
-@lru_cache(maxsize=1)
-def timezone_choices():
-    choices = [(key, f"{get_timezone_location(ZoneInfo(key), locale='ru', return_city=True)} · {key}")
-               for key in available_timezones() if "/" in key and not key.startswith(("posix/", "right/"))]
-    return [("", "Выберите часовой пояс"), ("UTC", "UTC"), *sorted(choices, key=lambda pair: pair[1])]
-
-
-def local_utc_offset(place, day, time):
+def place_offset(place):
+    if not place:
+        return None
+    if place.gmt_offset is not None:
+        return place.gmt_offset
     try:
-        zone = ZoneInfo(place.timezone_name) if place.timezone_name else None
+        if place.timezone_name:
+            current = datetime.now(timezone.utc).astimezone(ZoneInfo(place.timezone_name))
+            return int(current.utcoffset().total_seconds() // 60)
     except ZoneInfoNotFoundError:
-        zone = None
-    if zone is None:
-        raise ValidationError("Для этого места часовой пояс неизвестен. Выберите смещение UTC вручную.")
-    wall_time = datetime.combine(day, time)
-    offsets = set()
-    for fold in (0, 1):
-        candidate = wall_time.replace(tzinfo=zone, fold=fold)
-        try:
-            local = candidate.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
-        except OverflowError as error:
-            raise ValidationError("Для этой даты выберите смещение UTC вручную.") from error
-        if local == wall_time:
-            offsets.add(int(candidate.utcoffset().total_seconds() // 60))
-    if not offsets:
-        raise ValidationError("Этого местного времени нет из-за перевода часов. Проверьте указанное время.")
-    if len(offsets) != 1:
-        raise ValidationError("Это местное время повторяется при переводе часов. Выберите смещение UTC вручную.")
-    return offsets.pop()
+        return None
 
 
 class LimitedFileField(forms.FileField):
@@ -152,8 +133,6 @@ def file_asset(uploaded, kind):
 
 
 class TripForm(forms.ModelForm):
-    start_date = forms.DateField(label="Начало поездки", widget=DateInput())
-    end_date = forms.DateField(label="Конец поездки", widget=DateInput())
     cover = LimitedFileField(
         label="Обложка", required=False,
         widget=forms.ClearableFileInput(attrs={"accept": PHOTO_TYPES}),
@@ -162,18 +141,11 @@ class TripForm(forms.ModelForm):
 
     class Meta:
         model = Trip
-        fields = ["title", "description", "start_date", "end_date"]
+        fields = ["title", "description"]
         widgets = {
             "title": forms.TextInput(attrs={"placeholder": "Например, выходные в Казани"}),
             "description": forms.Textarea(attrs={"rows": 4, "placeholder": "Что хочется запомнить или запланировать?"}),
         }
-
-    def clean_end_date(self):
-        end = self.cleaned_data["end_date"]
-        start = self.cleaned_data.get("start_date")
-        if end and (not start or end < start):
-            raise ValidationError("Конец поездки должен быть в день её начала или позже.")
-        return end
 
     def clean_cover(self):
         uploaded = self.cleaned_data["cover"]
@@ -181,6 +153,10 @@ class TripForm(forms.ModelForm):
 
 
 class StepForm(forms.ModelForm):
+    step_kind = forms.ChoiceField(
+        label="Тип этапа", choices=[("visit", "С остановкой"), ("transfer", "Только переезд")],
+        required=False, widget=forms.RadioSelect(),
+    )
     departure_offset = forms.TypedChoiceField(
         label="Часовой пояс отправления", choices=[("", "Авто по месту"), *offset_choices()],
         coerce=int, empty_value=None, required=False,
@@ -213,31 +189,38 @@ class StepForm(forms.ModelForm):
 
     def __init__(self, *args, has_visit=True, previous=None, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields.pop("step_kind")
+        else:
+            selected = self.data.get("step_kind")
+            has_visit = selected == "visit" if selected in ("visit", "transfer") else has_visit
+            self.initial["step_kind"] = "visit" if has_visit else "transfer"
         self.instance.has_visit = has_visit
         for field in ("departure_offset", "arrival_offset"):
-            if not self.instance.pk or not getattr(self.instance, f"{field}_manual"):
+            if not self.instance.pk or not self.instance.transfer_arrival:
                 self.initial[field] = ""
         self.fields["destination"].error_messages["required"] = "Выберите место назначения из списка."
-        optional_choice = [("", "Без переезда")] if has_visit else []
+        optional_choice = [("", "Без переезда")] if has_visit or not self.instance.pk else []
         self.fields["transport"].choices = [*optional_choice, *Step.Transport.choices]
         if has_visit:
-            self.fields["leaving"].required = True
             if self.instance.transport and not self.instance.transfer_arrival:
                 self.initial["transfer_arrival"] = self.instance.arrival
         else:
             self.fields["transport"].required = True
-            for name in ("arrival", "leaving", "note", "photos", "documents"):
-                self.fields.pop(name)
         if previous and not self.instance.pk:
             self.initial.setdefault("origin", previous.destination_id)
 
     def clean_note(self):
+        if not self.instance.has_visit:
+            return ""
         note = self.cleaned_data["note"]
         if len(note) > 2000:
             raise ValidationError("Заметка может содержать до 2 000 символов.")
         return note
 
     def clean_photos(self):
+        if not self.instance.has_visit:
+            return []
         uploads = self.cleaned_data["photos"]
         if len(uploads) > MAX_PHOTOS:
             raise ValidationError("На одной остановке можно сохранить до 5 фотографий.")
@@ -249,42 +232,48 @@ class StepForm(forms.ModelForm):
         if transport and not cleaned.get("origin") and "origin" not in self.errors:
             self.add_error("origin", "Выберите место отправления из списка.")
         if transport:
-            for name in ("departure", "departure_time", "transfer_arrival", "arrival_time"):
+            for name in ("departure", "transfer_arrival"):
                 if cleaned.get(name) is None and name not in self.errors:
                     self.add_error(name, "Заполните это поле.")
-            for offset, day, time, place in (
-                ("departure_offset", "departure", "departure_time", "origin"),
-                ("arrival_offset", "transfer_arrival", "arrival_time", "destination"),
+            has_both_times = cleaned.get("departure_time") is not None and cleaned.get("arrival_time") is not None
+            for offset, place in (
+                ("departure_offset", "origin"),
+                ("arrival_offset", "destination"),
             ):
-                if self.errors.keys() & {offset, day, time, place}:
+                if self.errors.keys() & {offset, place}:
                     continue
-                manual = cleaned[offset] is not None
-                setattr(self.instance, f"{offset}_manual", manual)
-                if not manual:
-                    try:
-                        cleaned[offset] = local_utc_offset(cleaned[place], cleaned[day], cleaned[time])
-                    except ValidationError as error:
-                        self.add_error(offset, error)
+                if cleaned[offset] is None:
+                    value = place_offset(cleaned[place])
+                    if value is None and has_both_times:
+                        self.add_error(offset, "Укажите смещение GMT для этого места.")
+                    else:
+                        cleaned[offset] = value if value is not None else 0
             if not (self.errors.keys() & {"departure", "departure_time", "transfer_arrival", "arrival_time",
                                          "departure_offset", "arrival_offset", "origin", "destination"}):
                 departure = clock_minute(cleaned["departure"], cleaned["departure_time"], cleaned["departure_offset"])
                 arrival = clock_minute(cleaned["transfer_arrival"], cleaned["arrival_time"], cleaned["arrival_offset"])
-                if arrival < departure:
+                if has_both_times and arrival < departure:
                     self.add_error("arrival_time", "Прибытие должно быть в момент отправления или позже.")
+                elif not has_both_times and cleaned["transfer_arrival"] < cleaned["departure"]:
+                    self.add_error("transfer_arrival", "Дата прибытия должна быть в день отправления или позже.")
             if self.instance.has_visit:
                 cleaned["arrival"] = cleaned.get("transfer_arrival")
         else:
             for name in ("origin", "departure", "departure_time", "transfer_arrival", "arrival_time"):
                 cleaned[name] = None
             cleaned["departure_offset"] = cleaned["arrival_offset"] = 0
-            self.instance.departure_offset_manual = self.instance.arrival_offset_manual = False
             if cleaned.get("ticket"):
                 self.add_error("ticket", "Для билета выберите транспорт.")
             if self.instance.has_visit and not cleaned.get("arrival") and "arrival" not in self.errors:
                 self.add_error("arrival", "Укажите начало пребывания.")
-        start, end = cleaned.get("arrival"), cleaned.get("leaving")
-        if start and end and end < start:
-            self.add_error("leaving", "Конец пребывания должен быть в день прибытия или позже.")
+        if self.instance.has_visit:
+            start, end = cleaned.get("arrival"), cleaned.get("leaving")
+            if not end and "leaving" not in self.errors:
+                self.add_error("leaving", "Укажите конец пребывания.")
+            if start and end and end < start:
+                self.add_error("leaving", "Конец пребывания должен быть в день прибытия или позже.")
+        else:
+            cleaned.update(arrival=None, leaving=None, note="", documents=[])
         return cleaned
 
 
@@ -310,14 +299,13 @@ class ExpenseForm(forms.ModelForm):
 
 
 class PlaceForm(forms.ModelForm):
-    timezone_name = forms.ChoiceField(
-        label="Часовой пояс", choices=timezone_choices,
-        help_text="Выберите пояс по ближайшему городу с тем же местным временем.",
+    gmt_offset = forms.TypedChoiceField(
+        label="Часовой пояс", choices=[("", "Выберите смещение GMT"), *offset_choices()], coerce=int,
     )
 
     class Meta:
         model = Place
-        fields = ["country", "name", "region", "timezone_name"]
+        fields = ["country", "name", "region", "gmt_offset"]
         labels = {"country": "Страна", "name": "Название места", "region": "Регион"}
         help_texts = {"region": "Необязательно. Поможет отличать места с одинаковыми названиями."}
         widgets = {
@@ -328,6 +316,8 @@ class PlaceForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["country"].queryset = sorted_countries()
+        if self.instance.pk:
+            self.initial["gmt_offset"] = place_offset(self.instance)
 
     def clean(self):
         cleaned = super().clean()
